@@ -46,7 +46,7 @@ jobs:
       - name: Python for the tools themselves
         uses: actions/setup-python@v7
         with:
-          python-version: "3.13"
+          python-version: "3.15"
       - name: Fetch crapper, dryer and mutator at their pinned commits
         # side by side: mutator reads function names from ../crapper
         run: |

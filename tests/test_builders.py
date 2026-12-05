@@ -637,7 +637,8 @@ class WalkBuild(unittest.TestCase):
                  elevationGain=135.0, elevationLoss=142.0, averageSpeed=1.478,
                  averageHR=124.0, maxHR=159.0, steps=7100, calories=656.0,
                  averageRunningCadenceInStepsPerMinute=116.66,
-                 maxRunningCadenceInStepsPerMinute=188.0, avgStrideLength=76.01)
+                 maxRunningCadenceInStepsPerMinute=188.0, avgStrideLength=76.01,
+                 aerobicTrainingEffect=2.34, anaerobicTrainingEffect=0.3)
         _, summary = ge.walk_build(a, {"lapDTOs": [WALK_LAP] * 6})
         self.assertEqual(as_csv([summary], ge.WALK_SUMMARY_COLS)[0], {
             "activity_id": "7007", "date": "2031-10-11", "activity_name": "Ridge Hike",
@@ -646,8 +647,8 @@ class WalkBuild(unittest.TestCase):
             "avg_speed_kmh": "5.3", "elevation_gain_m": "135.0", "elevation_loss_m": "142.0",
             "avg_hr": "124.0", "max_hr": "159.0", "steps": "7100",
             "avg_cadence_spm": "117.0", "max_cadence_spm": "188.0",
-            "avg_stride_length_cm": "76.0", "calories": "656.0", "aerobic_te": "",
-            "anaerobic_te": "", "num_laps": "6"})
+            "avg_stride_length_cm": "76.0", "calories": "656.0", "aerobic_te": "2.3",
+            "anaerobic_te": "0.3", "num_laps": "6"})
 
     def test_a_walk_with_no_laps_or_metrics(self):
         laps_, summary = ge.walk_build(walk(), {})

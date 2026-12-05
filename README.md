@@ -9,6 +9,7 @@ these **domains** behind a single login:
 | `swim`  | Swim activities + per-length breakdown | per activity |
 | `cycle` | Rides (outdoor, indoor, virtual) + per-lap breakdown | per activity |
 | `run`   | Runs (road, trail, treadmill) + per-lap breakdown | per activity |
+| `walk`  | Walks and hikes + per-lap breakdown | per activity |
 | `daily` | Daily recovery + fitness-trend metrics | per day |
 | `body`  | Weigh-ins, personal records, race predictions | weigh-ins over time; PRs/races are snapshots |
 | `raw`   | Every API endpoint for every activity, as gzipped JSON (opt-in, not part of `all`) | per activity |
@@ -39,6 +40,8 @@ garmin-training-export/
     ├── cycle_laps.csv          one row per ride lap
     ├── run_summary.csv         one row per run
     ├── run_laps.csv            one row per run lap
+    ├── walk_summary.csv        one row per walk or hike
+    ├── walk_laps.csv           one row per walk/hike lap
     ├── daily_metrics.csv       one row per calendar day (sleep/HRV/Body Battery/readiness/VO2max…)
     ├── body_weight.csv         one row per weigh-in (weight, BMI, body fat…)
     ├── personal_records.csv    current personal records (snapshot)
@@ -60,14 +63,14 @@ Requires [`uv`](https://docs.astral.sh/uv/). Run commands **from this directory*
 use uv creates `.venv/` with the exact library versions in `uv.lock` — no manual venv/pip.
 From elsewhere, point uv at the project: `uv run --project ~/garmin-training-export ~/garmin-training-export/garmin_export.py …`.
 
-The script takes a **domain** (`swim` | `cycle` | `run` | `daily` | `body` | `all`, or `raw`)
+The script takes a **domain** (`swim` | `cycle` | `run` | `walk` | `daily` | `body` | `all`, or `raw`)
 and a **mode** (`init` | `update` | `status`). Arguments are order-independent; defaults are
 `all` + `auto`. `all` means every domain except `raw`. Add `-q` to hide routine log lines.
 
 ```bash
 uv run garmin_export.py                  # all domains, auto (init first run, else update)
 uv run garmin_export.py all update       # update everything in one login
-uv run garmin_export.py swim update      # one domain only (likewise cycle, run)
+uv run garmin_export.py swim update      # one domain only (likewise cycle, run, walk)
 uv run garmin_export.py daily init       # full daily rebuild (slow — see below)
 uv run garmin_export.py body             # refresh weigh-ins + PRs + race predictions
 uv run garmin_export.py raw init         # cache every endpoint for every activity (~2.5 h)
@@ -75,7 +78,7 @@ uv run garmin_export.py raw update       # cache anything new since the last raw
 uv run garmin_export.py status           # report all domains; fetches nothing
 ```
 
-- `init` = full rebuild — swim, cycle, run and raw from your first activity of that kind on
+- `init` = full rebuild — swim, cycle, run, walk and raw from your first activity of that kind on
   Garmin (found automatically); daily and body from their start constant (see below)
 - `update` = incremental (uses a small date overlap to catch late-synced data)
 - `auto` = init on first run, else update
@@ -222,6 +225,40 @@ Includes `running`, `trail_running`, `treadmill_running`, `street_running`, ….
 | `elevation_gain_m`, `calories` | Climb (m) and kcal for the lap. |
 | `intensity_type` | Lap role from a structured workout: `WARMUP`, `ACTIVE`, `INTERVAL`, `RECOVERY`, `REST`, `COOLDOWN`; blank for plain laps. |
 
+## `walk_summary.csv` columns (one row per walk or hike)
+
+Includes `walking`, `hiking`, `casual_walking`, `speed_walking`, …. Garmin lists hiking
+separately from walking, so `type` tells them apart. Walks are only the ones you recorded
+as an activity; all-day steps are in `daily_metrics.csv`.
+
+| Column | Meaning |
+|--------|---------|
+| `activity_id`, `date`, `activity_name`, `type` | Garmin activity ID (unique key), local start date, name, activity type. |
+| `distance_km` | Total distance (km). |
+| `duration_s`, `moving_duration_s` | Elapsed time and time actually moving (seconds). |
+| `avg_pace_per_km` | Average pace as `m:ss` per km, over elapsed time (stops included). |
+| `avg_speed_kmh` | Average speed (km/h). |
+| `elevation_gain_m`, `elevation_loss_m` | Total climb / descent (m). |
+| `avg_hr`, `max_hr` | Heart rate (bpm). |
+| `steps` | Steps counted during the activity. |
+| `avg_cadence_spm`, `max_cadence_spm` | Cadence (steps per minute). |
+| `avg_stride_length_cm` | Average stride length (cm). |
+| `calories` | kcal. |
+| `aerobic_te`, `anaerobic_te` | Garmin Training Effect, 0–5; blank when the watch didn't compute it. |
+| `num_laps` | Number of rows this walk has in `walk_laps.csv`. |
+
+## `walk_laps.csv` columns (one row per lap)
+
+| Column | Meaning |
+|--------|---------|
+| `activity_id`, `date`, `activity_name`, `type` | Link back to the walk or hike. |
+| `lap_index` | Lap number within the activity (1-based). |
+| `distance_m`, `duration_s`, `moving_duration_s` | Lap distance (m), elapsed and moving time (s). |
+| `pace_per_km`, `avg_speed_kmh` | Lap pace (`m:ss` per km) and speed (km/h). |
+| `avg_hr`, `max_hr` | Heart rate for the lap (bpm). |
+| `avg_cadence_spm`, `max_cadence_spm` | Cadence (steps per minute). |
+| `elevation_gain_m`, `calories` | Climb (m) and kcal for the lap. |
+
 ## `daily_metrics.csv` columns (one row per calendar day)
 
 Recovery + fitness-trend metrics, keyed by `date` (joins to the swim CSVs).
@@ -291,7 +328,7 @@ Recovery + fitness-trend metrics, keyed by `date` (joins to the swim CSVs).
 ## `raw` domain (gzipped JSON, opt-in)
 
 The CSVs keep a handful of fields each. `raw` instead stores Garmin's full responses for
-**every** activity in the account (all types, not just swim/cycle/run), so new views can be
+**every** activity in the account (all types, not just swim/cycle/run/walk), so new views can be
 built offline. It's excluded from `all` because a full `raw init` takes ~2.5 h; it's
 resumable and safe to re-run.
 
@@ -356,7 +393,7 @@ To update by hand instead: `uv lock --upgrade` (or `--upgrade-package garminconn
 | `SWIM_OUTPUT_DIR` | `./data` (next to the script) | Where the CSVs + state files are written. |
 | `GARMINTOKENS` | `~/.garminconnect` | Garmin OAuth token store. |
 
-swim, cycle, run and raw need no start date: `init` asks Garmin for everything since
+swim, cycle, run, walk and raw need no start date: `init` asks Garmin for everything since
 `EARLIEST` (`2000-01-01`) and records the date of your first activity as `start_date` in
 the domain's state file (`status` shows it as `first …`; `update` keeps it current).
 daily and body still start from a constant in their section of `garmin_export.py`, because

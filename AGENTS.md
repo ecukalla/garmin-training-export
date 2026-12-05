@@ -49,7 +49,7 @@ The builders are pure — `<domain>_build(a, splits)` returns `(child rows, summ
 
 ## CI
 
-`.github/workflows/quality.yml` runs on every pull request and push to `main`: ruff and the unittest suite, then Uncle Bob's gates on `garmin_export.py` — `crapper --threshold 9.99` (every function CRAP < 10) and `dryer --threshold 0.8` (no duplicate candidates) block; `mutator` reports survivors as a warning and in the job summary. The three tools are cloned at commit SHAs pinned in the workflow's `env`; bump them deliberately.
+`.github/workflows/quality.yml` runs on every pull request and push to `main`: ruff and the unittest suite, then Uncle Bob's gates on `garmin_export.py` — `crapper --threshold 9.99` (every function CRAP < 10) and `dryer --threshold 0.8` (no duplicate candidates) block; `mutator` reports survivors as a warning and in the job summary. The three tools are cloned at commit SHAs pinned in the workflow's `env`; bump them deliberately. The actions in `uses:` are pinned to commit SHAs as well, with the release tag in a trailing comment (`@<sha> # v7.0.1`); Dependabot's weekly `github-actions` PR updates both — never go back to a bare tag.
 
 ## Dependencies
 

@@ -89,7 +89,7 @@ class MainArgs(MainCase):
         self.assertIsNone(code)
         self.assertEqual(self.calls, [(d, self.g, "auto") for d in ge.DOMAINS])
         self.login.assert_called_once_with()
-        self.assertIn("● Garmin export — domains: swim, cycle, run, daily, body · mode: auto "
+        self.assertIn("● Garmin export — domains: swim, cycle, run, walk, daily, body · mode: auto "
                       f"· dir: {ge.OUTPUT_DIR}", err)
         self.assertIn("✓ authenticated", err)
 
@@ -146,8 +146,8 @@ class StatusWithRealRunners(unittest.TestCase):
         out, _, code = captured(ge.main, ["status"])
         self.assertIsNone(code)
         prefixes = [ln[:8] for ln in out.splitlines()[1:]]
-        self.assertEqual(prefixes, ["  swim  ", "  cycle ", "  run   ", "  daily ", "  body  ",
-                                    "  raw   "])
+        self.assertEqual(prefixes, ["  swim  ", "  cycle ", "  run   ", "  walk  ", "  daily ",
+                                    "  body  ", "  raw   "])
 
 
 class MainOutcome(MainCase):

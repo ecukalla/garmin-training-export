@@ -1,4 +1,4 @@
-"""activity_run — the incremental loop swim, cycle and run share."""
+"""activity_run — the incremental loop swim, cycle, run and walk share."""
 import contextlib
 import io
 import unittest
@@ -122,6 +122,19 @@ class Listing(unittest.TestCase):
         g = NoTypeFilter([act(2, "2026-01-02", "running"), act(1, "2026-01-01")])
         self.assertEqual([a["activityId"] for a in ge.swim_list(g, "2026-01-01", "2026-12-31")],
                          [1])
+
+    def test_walks_and_hikes_are_listed_together_and_nothing_else(self):
+        """Garmin files hiking apart from walking, so a "walking" filter alone would miss
+        every hike: this stub filters by type the way Garmin does."""
+        class TypeFilter(StubGarmin):
+            def get_activities_by_date(self, start, end=None, activitytype=None, *a, **k):
+                listed = super().get_activities_by_date(start, end)
+                return [x for x in listed if activitytype in (None, x["activityType"]["typeKey"])]
+        g = TypeFilter([act(1, "2026-03-01", "walking"), act(2, "2026-03-02", "running"),
+                        act(3, "2026-03-03", "hiking"), act(4, "2026-03-04", "casual_walking"),
+                        act(5, "2026-03-05", "cycling"), act(6, "2026-03-06", "speed_walking")])
+        self.assertEqual([a["activityId"] for a in ge.walk_list(g, "2026-01-01", "2026-12-31")],
+                         [1, 3, 4, 6])
 
 
 class Status(unittest.TestCase):

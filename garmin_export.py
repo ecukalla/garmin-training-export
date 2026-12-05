@@ -9,6 +9,7 @@ Domains and their outputs:
   swim   -> data/swim_summary.csv, data/swim_lengths.csv          (one row per swim / per length)
   cycle  -> data/cycle_summary.csv, data/cycle_laps.csv           (one row per ride / per lap)
   run    -> data/run_summary.csv, data/run_laps.csv               (one row per run / per lap)
+  walk   -> data/walk_summary.csv, data/walk_laps.csv             (one row per walk/hike / per lap)
   daily  -> data/daily_metrics.csv                                (one row per calendar day)
   body   -> data/body_weight.csv, data/personal_records.csv,      (weigh-ins over time;
             data/race_predictions.csv                              PRs & races are snapshots)
@@ -17,7 +18,7 @@ Domains and their outputs:
 
 The CSV domains are views: each keeps a handful of fields, so widening one means going back
 to Garmin. The `raw` domain instead caches every endpoint for every activity in the account
-(all types, not just swim/cycle/run), letting any later view be built offline. It is excluded
+(all types, not just swim/cycle/run/walk), letting any later view be built offline. It is excluded
 from `all` because a full pull is ~2.5 h; it is resumable and safe to re-run.
 
 USAGE (from this directory; uv installs the versions pinned in uv.lock):
@@ -26,12 +27,13 @@ USAGE (from this directory; uv installs the versions pinned in uv.lock):
   uv run garmin_export.py swim update      # one domain only
   uv run garmin_export.py cycle update     # rides only
   uv run garmin_export.py run update       # runs only
+  uv run garmin_export.py walk update      # walks and hikes only
   uv run garmin_export.py daily init       # full daily rebuild (slow, ~20-30 min)
   uv run garmin_export.py body             # refresh weigh-ins + PRs + race predictions
   uv run garmin_export.py raw init         # cache every endpoint for every activity (~2.5 h)
   uv run garmin_export.py status           # report all domains, fetch nothing
 
-Args are order-independent: a domain (swim|cycle|run|daily|body|all, or raw) and a mode
+Args are order-independent: a domain (swim|cycle|run|walk|daily|body|all, or raw) and a mode
 (init|update|status). Defaults: domain=all, mode=auto.
 Auth: saved tokens; if login fails run `garmin-mcp-auth`.
 """
@@ -64,10 +66,10 @@ OUTPUT_DIR  = os.environ.get("SWIM_OUTPUT_DIR", os.path.join(SCRIPT_DIR, "data")
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 TOKEN_STORE = os.environ.get("GARMINTOKENS", os.path.expanduser("~/.garminconnect"))
 
-DOMAINS = ("swim", "cycle", "run", "daily", "body")   # what `all` expands to
-RAW_DOMAIN = "raw"                                    # opt-in only — never part of `all`
+DOMAINS = ("swim", "cycle", "run", "walk", "daily", "body")   # what `all` expands to
+RAW_DOMAIN = "raw"                                             # opt-in only — never part of `all`
 MODES   = ("init", "update", "status", "auto")
-# Activity syncs (swim, cycle, run, raw) list from here on `init` and then record your first
+# Activity syncs (swim, cycle, run, walk, raw) list from here on `init` and then record your first
 # activity as their start. Empty years are cheap: Garmin pages by result, and raw lists
 # year by year, so an empty year costs it one request.
 EARLIEST = "2000-01-01"
@@ -300,7 +302,7 @@ def fetch_splits(g, aid):
 
 
 # ===========================================================================
-# ACTIVITIES  — the incremental loop swim, cycle and run share
+# ACTIVITIES  — the incremental loop swim, cycle, run and walk share
 #
 # Each of those domains is a spec dict (its names, files, and list/build functions) that
 # activity_run() drives. Builders are pure — build(a, splits) -> (child rows, summary row) —
@@ -750,6 +752,62 @@ def run_run(g, mode):
 
 
 # ===========================================================================
+# WALK  — one row per walk or hike + one row per lap
+# ===========================================================================
+WALK_OVERLAP = 7
+WALK_SUMMARY_CSV = path("walk_summary.csv")
+WALK_LAPS_CSV    = path("walk_laps.csv")
+WALK_STATE       = path("walk_export_state.json")
+
+# A run's columns minus what walking watches don't log (power, running dynamics, lap
+# stride), plus the step count.
+WALK_SUMMARY_COLS = [
+    "activity_id", "date", "activity_name", "type",
+    "distance_km", "duration_s", "moving_duration_s",
+    "avg_pace_per_km", "avg_speed_kmh",
+    "elevation_gain_m", "elevation_loss_m", "avg_hr", "max_hr",
+    "steps", "avg_cadence_spm", "max_cadence_spm", "avg_stride_length_cm",
+    "calories", "aerobic_te", "anaerobic_te", "num_laps",
+]
+WALK_LAP_COLS = [
+    "activity_id", "date", "activity_name", "type", "lap_index",
+    "distance_m", "duration_s", "moving_duration_s",
+    "pace_per_km", "avg_speed_kmh", "avg_hr", "max_hr",
+    "avg_cadence_spm", "max_cadence_spm",
+    "elevation_gain_m", "calories",
+]
+
+
+def _is_walk(a):
+    # walking, casual_walking, speed_walking, …, and hiking
+    key = _typekey(a)
+    return "walk" in key or "hik" in key
+
+
+def walk_list(g, start, end):
+    # no type filter: Garmin lists hiking apart from walking, and one filter would drop the other
+    return list_activities(g, start, end, None, _is_walk)
+
+
+def walk_build(a, splits):
+    """Built like a run (pace, cadence, stride), plus the steps; write_csv keeps only the
+    WALK_ columns, so the running-only ones fall away."""
+    lap_rows, summary = run_build(a, splits)
+    return lap_rows, {**summary, "steps": a.get("steps", "")}
+
+
+WALK = frozendict(name="walk", noun="walk", part="lap", part_order="lap_index",
+                  overlap=WALK_OVERLAP, state=WALK_STATE,
+                  summary_csv=WALK_SUMMARY_CSV, summary_cols=WALK_SUMMARY_COLS,
+                  parts_csv=WALK_LAPS_CSV, parts_cols=WALK_LAP_COLS,
+                  list=walk_list, build=walk_build)
+
+
+def walk_run(g, mode):
+    activity_run(g, mode, WALK)
+
+
+# ===========================================================================
 # DAILY  — one row per calendar day
 # ===========================================================================
 DAILY_START   = "2022-12-01"
@@ -1054,7 +1112,7 @@ def body_run(g, mode):
 # The CSV domains above are opinionated views: each picks a handful of fields and
 # throws the rest away, so widening a view means re-fetching everything. This domain
 # fetches every endpoint Garmin exposes for every activity in the account (not just
-# swim/cycle/run) and keeps the raw responses on disk, so any later view can be built
+# swim/cycle/run/walk) and keeps the raw responses on disk, so any later view can be built
 # offline. It is deliberately excluded from `all` — a full pull is ~2.5 hours.
 # ===========================================================================
 RAW_DIR      = path("raw")
@@ -1384,7 +1442,7 @@ def raw_store(aid, rec, have):
 
 
 # ===========================================================================
-RUNNERS = frozendict(swim=swim_run, cycle=cycle_run, run=run_run,
+RUNNERS = frozendict(swim=swim_run, cycle=cycle_run, run=run_run, walk=walk_run,
                      daily=daily_run, body=body_run, raw=raw_run)
 
 

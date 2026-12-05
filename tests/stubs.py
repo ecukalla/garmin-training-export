@@ -36,7 +36,7 @@ class StubGarmin:
 
 
 def spec(base, tag):
-    """A copy of an activity spec (ge.SWIM/CYCLE/RUN) writing to its own files."""
+    """A copy of an activity spec (ge.SWIM/CYCLE/RUN/WALK) writing to its own files."""
     d = dict(base)
     for k in ("summary_csv", "parts_csv", "state"):
         d[k] = os.path.join(ge.OUTPUT_DIR, f"{tag}_{k}")

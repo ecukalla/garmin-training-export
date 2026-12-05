@@ -603,6 +603,63 @@ class RunBuild(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
+# WALK
+# ---------------------------------------------------------------------------
+def walk(**extra):
+    return {"activityId": 7007, "startTimeLocal": "2031-10-11 14:30:00",
+            "activityName": "Ridge Hike",
+            "activityType": {"typeKey": "hiking", "typeId": 3, "parentTypeId": 17}, **extra}
+
+
+# what a watch logs for a walking lap: no power, no running dynamics, no stride length
+WALK_LAP = {"distance": 1000.0, "duration": 690.2, "movingDuration": 640.0,
+            "averageSpeed": 1.449, "averageHR": 112, "maxHR": 131,
+            "averageRunCadence": 108.4, "maxRunCadence": 126.0, "elevationGain": 38.0,
+            "calories": 81.0}
+
+
+class WalkBuild(unittest.TestCase):
+    def test_one_row_per_lap(self):
+        laps_, _ = ge.walk_build(walk(), {"lapDTOs": [WALK_LAP, {"distance": 250.0}]})
+        got = as_csv(laps_, ge.WALK_LAP_COLS)
+        self.assertEqual(got[0], {
+            "activity_id": "7007", "date": "2031-10-11", "activity_name": "Ridge Hike",
+            "type": "hiking", "lap_index": "1", "distance_m": "1000.0",
+            "duration_s": "690.2", "moving_duration_s": "640.0", "pace_per_km": "11:30",
+            "avg_speed_kmh": "5.2", "avg_hr": "112", "max_hr": "131",
+            "avg_cadence_spm": "108.0", "max_cadence_spm": "126.0",
+            "elevation_gain_m": "38.0", "calories": "81.0"})
+        self.assertEqual((got[1]["lap_index"], got[1]["distance_m"], got[1]["pace_per_km"]),
+                         ("2", "250.0", ""))
+
+    def test_summary_row_counts_the_steps(self):
+        a = walk(distance=5284.05, duration=3575.74, movingDuration=3528.0,
+                 elevationGain=135.0, elevationLoss=142.0, averageSpeed=1.478,
+                 averageHR=124.0, maxHR=159.0, steps=7100, calories=656.0,
+                 averageRunningCadenceInStepsPerMinute=116.66,
+                 maxRunningCadenceInStepsPerMinute=188.0, avgStrideLength=76.01,
+                 aerobicTrainingEffect=2.34, anaerobicTrainingEffect=0.3)
+        _, summary = ge.walk_build(a, {"lapDTOs": [WALK_LAP] * 6})
+        self.assertEqual(as_csv([summary], ge.WALK_SUMMARY_COLS)[0], {
+            "activity_id": "7007", "date": "2031-10-11", "activity_name": "Ridge Hike",
+            "type": "hiking", "distance_km": "5.28", "duration_s": "3575.7",
+            "moving_duration_s": "3528.0", "avg_pace_per_km": "11:17",
+            "avg_speed_kmh": "5.3", "elevation_gain_m": "135.0", "elevation_loss_m": "142.0",
+            "avg_hr": "124.0", "max_hr": "159.0", "steps": "7100",
+            "avg_cadence_spm": "117.0", "max_cadence_spm": "188.0",
+            "avg_stride_length_cm": "76.0", "calories": "656.0", "aerobic_te": "2.3",
+            "anaerobic_te": "0.3", "num_laps": "6"})
+
+    def test_a_walk_with_no_laps_or_metrics(self):
+        laps_, summary = ge.walk_build(walk(), {})
+        self.assertEqual(laps_, [])
+        got = as_csv([summary], ge.WALK_SUMMARY_COLS)[0]
+        self.assertEqual(got["num_laps"], "0")
+        self.assertEqual([v for k, v in got.items() if k not in (
+            "activity_id", "date", "activity_name", "type", "num_laps")], [""] * 16)
+
+
+# ---------------------------------------------------------------------------
 # Formatters
 # ---------------------------------------------------------------------------
 class Formatters(unittest.TestCase):

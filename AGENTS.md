@@ -45,7 +45,7 @@ The builders are pure — `<domain>_build(a, splits)` returns `(child rows, summ
 
 ## Data and privacy
 
-`data/` (personal health data), `chat/`, `*.zip` and `*.bak` are git-ignored and must never be committed. Output goes to `data/` next to the script regardless of the working directory; `SWIM_OUTPUT_DIR` overrides it for **all** domains despite its name, and importing `garmin_export` creates that directory as a side effect.
+`data/` (personal health data), `chat/`, `*.zip`, `*.bak` and Garmin token files (`garmin_tokens.json`, the old `oauth1_token.json` / `oauth2_token.json`, any `.garminconnect/`) are git-ignored and must never be committed. Output goes to `data/` next to the script regardless of the working directory; `SWIM_OUTPUT_DIR` overrides it for **all** domains despite its name, and importing `garmin_export` creates that directory as a side effect.
 
 ## CI
 

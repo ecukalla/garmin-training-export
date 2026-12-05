@@ -1,6 +1,13 @@
 # Personal health/training data the exporter generates — never committed
 data/
 
+# Garmin login tokens (GARMINTOKENS) — never committed, even if the store points inside the repo.
+# garminconnect >= 0.3 writes garmin_tokens.json; oauth1/oauth2_token.json are the old garth format.
+.garminconnect/
+garmin_tokens.json
+oauth1_token.json
+oauth2_token.json
+
 # Private files kept alongside the code
 chat/
 *.zip

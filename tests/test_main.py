@@ -43,13 +43,13 @@ class MainCase(unittest.TestCase):
 
     def setUp(self):
         keep_globals(self, "QUIET")
-        self.calls, self.g, self.fail = [], object(), {}
+        self.calls, self.g, self.failing = [], object(), {}
 
         def runner(name):
             def run(g, mode):
                 self.calls.append((name, g, mode))
-                if name in self.fail:
-                    raise self.fail[name]
+                if name in self.failing:
+                    raise self.failing[name]
             return run
 
         runners = mock.patch.object(ge, "RUNNERS", {n: runner(n) for n in ALL})
@@ -157,7 +157,7 @@ class MainOutcome(MainCase):
         self.assertRegex(err, r"● all done · 1 domain\(s\) · total +\d+s\n$")
 
     def test_a_failing_domain_is_logged_the_rest_still_run_and_the_exit_is_1(self):
-        self.fail = {"swim": RuntimeError("swim broke"), "daily": ValueError("daily broke")}
+        self.failing = {"swim": RuntimeError("swim broke"), "daily": ValueError("daily broke")}
         _, err, code = self.main("update")
 
         self.assertEqual(code, 1)
@@ -168,7 +168,7 @@ class MainOutcome(MainCase):
         self.assertNotIn("all done", err)
 
     def test_ctrl_c_in_a_domain_stops_the_whole_run(self):
-        self.fail = {"cycle": KeyboardInterrupt()}
+        self.failing = {"cycle": KeyboardInterrupt()}
         with self.assertRaises(KeyboardInterrupt):
             self.main()
         self.assertEqual([c[0] for c in self.calls], ["swim", "cycle"])

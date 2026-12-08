@@ -53,6 +53,9 @@ jobs:
           python-version: "3.15"
       - name: Fetch crapper, dryer and mutator at their pinned commits
         # side by side: mutator reads function names from ../crapper
+        env:
+          # the launchers pip-install unpinned dependencies; this caps the ones that broke
+          PIP_CONSTRAINT: ${{ github.workspace }}/.github/unclebob-constraints.txt
         run: |
           for tool in crapper dryer mutator; do
             sha_var="${tool^^}_SHA"

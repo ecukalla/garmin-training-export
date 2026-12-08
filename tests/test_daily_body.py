@@ -4,7 +4,7 @@ import io
 import os
 import types
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import garmin_export as ge
 from tests.stubs import StubGarmin, rows
@@ -426,6 +426,11 @@ def metric(pk, when, **kw):
             "sourceType": "INDEX_SCALE", **kw}
 
 
+def local_ms(stamp):
+    """Garmin's weigh-in `date`: a local wall-clock time ("YYYY-MM-DD HH:MM") as epoch ms."""
+    return int((datetime.fromisoformat(stamp) - datetime(1970, 1, 1)).total_seconds() * 1000)
+
+
 def weigh_ins(metrics):
     """get_weigh_ins answer: the metrics dated inside [lo, hi], one day summary each."""
     def answer(lo, hi):
@@ -483,18 +488,19 @@ class BodyRefresh(BodyCase):
         a, b = f"{LAST_YEAR}-06-01", f"{THIS_YEAR}-01-01"
         g = StubGarmin(get_weigh_ins=weigh_ins([
                            metric(2, b, weight=None, muscleMass=0, boneMass=None, bmi="n/a"),
-                           metric(1, f"{a}T07:15:00")]),
+                           metric(1, f"{a}T07:15:00", date=local_ms(f"{a} 07:15"))]),
                        get_personal_record=PRS, get_race_predictions=RACE)
         ge.body_run(g, "refresh")
 
         self.assertEqual(called(g, "get_weigh_ins"), [LAST_WINDOW, THIS_WINDOW])
         weights = rows(ge.WEIGHT_CSV)
         self.assertEqual(weights, [
-            {"date": a, "weight_kg": "71.25", "bmi": "22.5", "body_fat_pct": "18.5",
+            {"date": a, "time": "07:15", "weight_kg": "71.25", "bmi": "22.5",
+             "body_fat_pct": "18.5",
              "body_water_pct": "55.1", "muscle_mass_kg": "33.1", "bone_mass_kg": "3.2",
              "visceral_fat": "7", "metabolic_age": "30", "physique_rating": "5",
              "source": "INDEX_SCALE"},
-            {"date": b, "weight_kg": "", "bmi": "", "body_fat_pct": "18.5",
+            {"date": b, "time": "", "weight_kg": "", "bmi": "", "body_fat_pct": "18.5",
              "body_water_pct": "55.1", "muscle_mass_kg": "", "bone_mass_kg": "",
              "visceral_fat": "7", "metabolic_age": "30", "physique_rating": "5",
              "source": "INDEX_SCALE"},
@@ -621,6 +627,30 @@ class BodyPullWeight(BodyCase):
         self.assertEqual(ge.body_pull_weight(g), 1)
         self.assertEqual([(r["date"], r["weight_kg"]) for r in rows(ge.WEIGHT_CSV)],
                          [(f"{THIS_YEAR}-01-01", "71.0")])
+
+    def test_a_days_weigh_ins_are_written_in_time_order(self):
+        # Garmin lists a day's weigh-ins newest first; the CSV puts the morning one first
+        when = f"{THIS_YEAR}-01-01"
+        g = StubGarmin(get_weigh_ins=weigh_ins([
+            metric(3, when, weight=71900, date=local_ms(f"{when} 19:58")),
+            metric(2, when, weight=71200, date=local_ms(f"{when} 12:37")),
+            metric(1, when, weight=70800, date=local_ms(f"{when} 09:13"))]))
+        ge.body_pull_weight(g)
+        self.assertEqual([(r["time"], r["weight_kg"]) for r in rows(ge.WEIGHT_CSV)],
+                         [("09:13", "70.8"), ("12:37", "71.2"), ("19:58", "71.9")])
+
+    def test_rows_kept_from_a_csv_written_before_the_time_column_get_a_blank_time(self):
+        kept, fresh = f"{LAST_YEAR}-06-01", f"{THIS_YEAR}-01-01"
+        old_cols = [c for c in ge.WEIGHT_COLS if c != "time"]
+        ge.write_csv(ge.WEIGHT_CSV, old_cols, [{"date": kept, "weight_kg": "70.0"}])
+
+        def flaky(lo, hi):
+            if lo == LAST_WINDOW[0]:
+                raise rate_limited()
+            return weigh_ins([metric(5, fresh, date=local_ms(f"{fresh} 08:30"))])(lo, hi)
+        ge.body_pull_weight(StubGarmin(get_weigh_ins=flaky))
+        self.assertEqual([(r["date"], r["time"]) for r in rows(ge.WEIGHT_CSV)],
+                         [(kept, ""), (fresh, "08:30")])
 
     def test_an_empty_answer_writes_a_header_only_file(self):
         g = StubGarmin(get_weigh_ins={"dailyWeightSummaries": None})
@@ -760,6 +790,15 @@ class RowRounding(unittest.TestCase):
                                      boneMass=3201))
         self.assertEqual((row["weight_kg"], row["muscle_mass_kg"], row["bone_mass_kg"]),
                          (80.12, 33.15, 3.2))
+
+    def test_weigh_in_time_is_the_local_clock_not_the_gmt_one(self):
+        row = ge.weigh_in_row(metric(1, "2026-12-08", date=local_ms("2026-12-08 09:13"),
+                                     timestampGMT=local_ms("2026-12-08 08:13")))
+        self.assertEqual(row["time"], "09:13")
+
+    def test_weigh_in_time_is_blank_without_a_timestamp(self):
+        self.assertEqual([ge.weigh_in_row(metric(1, "2026-12-08", **kw))["time"]
+                          for kw in ({}, {"date": None})], ["", ""])
 
     def test_distance_records_are_kilometres_to_two_decimals(self):
         self.assertEqual(ge.pr_row({"typeId": 7, "value": 21512.4})["value_pretty"], 21.51)

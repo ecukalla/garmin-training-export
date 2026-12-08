@@ -295,11 +295,16 @@ Recovery + fitness-trend metrics, keyed by `date` (joins to the swim CSVs).
 | Column | Meaning |
 |--------|---------|
 | `date` | Weigh-in date. |
+| `time` | Local time of the weigh-in (`HH:MM`). Manual entries without a time show `00:00`. |
 | `weight_kg`, `bmi` | Weight (kg) and BMI. |
 | `body_fat_pct`, `body_water_pct` | Body composition %. |
 | `muscle_mass_kg`, `bone_mass_kg` | Mass (kg). |
 | `visceral_fat`, `metabolic_age`, `physique_rating` | Smart-scale extras (blank if not measured). |
 | `source` | Measurement source. |
+
+> Rows are in time order, so a day's first row is its earliest weigh-in. For weight trends,
+> use the first morning reading of each day, not the day's lowest: later readings move with
+> food, drink and exercise.
 
 ## `personal_records.csv` columns (snapshot)
 

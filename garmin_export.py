@@ -970,7 +970,7 @@ PR_CSV     = path("personal_records.csv")
 RACE_CSV   = path("race_predictions.csv")
 BODY_STATE = path("body_export_state.json")
 
-WEIGHT_COLS = ["date", "weight_kg", "bmi", "body_fat_pct", "body_water_pct",
+WEIGHT_COLS = ["date", "time", "weight_kg", "bmi", "body_fat_pct", "body_water_pct",
                "muscle_mass_kg", "bone_mass_kg", "visceral_fat", "metabolic_age",
                "physique_rating", "source"]
 PR_COLS  = ["type_id", "label", "activity_type", "value_raw", "value_pretty",
@@ -1008,7 +1008,7 @@ def body_pull_weight(g):
     if failed:
         log(f"body: weigh-ins for {', '.join(lo[:4] for lo, _ in failed)} failed to fetch — "
             f"kept their {len(kept)} rows from the last run", icon="!")
-    ordered = sorted(list(rows.values()) + kept, key=lambda r: r["date"])
+    ordered = sorted(list(rows.values()) + kept, key=lambda r: (r["date"], r.get("time", "")))
     write_csv(WEIGHT_CSV, WEIGHT_COLS, ordered)
     return len(ordered)
 
@@ -1023,9 +1023,15 @@ def _kg(grams):
     return round(grams / 1000, 2) if grams else ""
 
 
+def _clock(ms):
+    """HH:MM of a weigh-in. Garmin's `date` field is local wall-clock time as epoch ms
+    (`timestampGMT` is the UTC one), so it is read as UTC to apply no time zone."""
+    return time.strftime("%H:%M", time.gmtime(ms / 1000)) if ms else ""
+
+
 def weigh_in_row(m):
     """One weigh-in's CSV row. Garmin reports masses in grams."""
-    return {"date": (m.get("calendarDate") or "")[:10],
+    return {"date": (m.get("calendarDate") or "")[:10], "time": _clock(m.get("date")),
             "weight_kg": _kg(m.get("weight")), "bmi": _num(m, "bmi"),
             "body_fat_pct": m.get("bodyFat", ""), "body_water_pct": m.get("bodyWater", ""),
             "muscle_mass_kg": _kg(m.get("muscleMass")), "bone_mass_kg": _kg(m.get("boneMass")),

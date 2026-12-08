@@ -1,0 +1,7 @@
+# Caps for the Python dependencies of crapper, dryer and mutator. Their launchers
+# pip-install unpinned requirements, so a new release can break CI without any change
+# here. The workflow passes this file to pip as PIP_CONSTRAINT.
+#
+# tree-sitter-language-pack 2.0.0 (2026-12-04) removed the free `download` and
+# `get_parser` functions that crapper's treesitter.py calls.
+tree-sitter-language-pack==1.29.0

@@ -17,8 +17,8 @@ these **domains** behind a single login:
 The data has three different shapes (per-activity, per-day, snapshot), so it stays in
 separate CSVs — but all of them join on `date`.
 
-> **For any AI/agent reading this:** everything you need is below. The data is read-only
-> fitness data from Garmin Connect. The script is safe to re-run; it's idempotent and only
+> **For any AI/agent reading this:** everything you need is below. The data is
+> fitness data from Garmin Connect; `garmin_export.py` only reads from it. The script is safe to re-run; it's idempotent and only
 > fetches what it hasn't seen before. All output goes into `./data`.
 
 ---
@@ -43,6 +43,7 @@ you share or open in an online tool or AI assistant.
 ```
 garmin-training-export/
 ├── garmin_export.py          the exporter
+├── send_blood_pressure.py    adds blood pressure readings to Garmin — the only script that writes to it
 ├── cycle_probe.py            one-off probe of Garmin's structured-workout data (not part of the export)
 ├── pyproject.toml            dependencies (garminconnect) and Python version
 ├── uv.lock                   exact pinned versions of every library — kept current by Dependabot
@@ -112,6 +113,26 @@ keeps the previous run's rows instead of overwriting them.
 > ⚠️ **`daily init` is slow** — it makes ~4 calls/day back to 2022-12-01 (~5000+ requests,
 > ~20–30 min). Slow-changing metrics (VO2max, endurance score, fitness age) are sampled once
 > per ISO week and carried forward to limit the call count. Incremental `update` runs are quick.
+
+---
+
+## Sending blood pressure to Garmin
+
+`send_blood_pressure.py` adds readings from a CSV file with the columns `date`, `time`, `systolic`,
+`diastolic` and `pulse`. The omron-reader app uses it for its "Send to Garmin" button.
+
+```bash
+uv run send_blood_pressure.py readings.csv           # preview: what would be added; sends nothing
+uv run send_blood_pressure.py readings.csv --send    # add the new ones, then check that they arrived
+```
+
+- A reading already in Garmin is left out, also one typed in by hand: same systolic and diastolic
+  within 2 hours. So sending the same file twice adds nothing.
+- Sent readings carry the note `Omron`, since Garmin marks both kinds as `MANUAL`.
+- Nothing is sent if a line can't be read or is dated in the future or more than 90 days ago.
+- After an error it stops and never retries by itself, because the reading may have arrived anyway;
+  it asks Garmin what did. Run it again to add the rest.
+- `--json` prints the result for other programs. The exit code is 1 if a reading didn't arrive.
 
 ---
 

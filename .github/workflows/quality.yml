@@ -68,7 +68,7 @@ jobs:
       - name: CRAP below 10 for every function (crapper)
         run: |
           set +e
-          "$RUNNER_TEMP/unclebob/crapper/crapper" --threshold 9.99 garmin_export.py > crap.txt
+          "$RUNNER_TEMP/unclebob/crapper/crapper" --threshold 9.99 garmin_export.py send_blood_pressure.py > crap.txt
           code=$?
           cat crap.txt
           { echo "### CRAP (crapper)"; echo '```'; cat crap.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -78,7 +78,7 @@ jobs:
           exit "$code"
       - name: No duplicated code at similarity 0.8 or above (dryer)
         run: |
-          out="$("$RUNNER_TEMP/unclebob/dryer/dryer" --threshold 0.8 garmin_export.py)"
+          out="$("$RUNNER_TEMP/unclebob/dryer/dryer" --threshold 0.8 garmin_export.py send_blood_pressure.py)"
           echo "$out"
           grep -qx "No duplicate candidates found." <<<"$out"
       - name: Mutation testing (mutator) — survivors warn, they don't block
@@ -87,7 +87,7 @@ jobs:
           # --no-coverage: coverage.py's LCOV lists only the first line of a multi-line
           # statement, so mutator would skip every site on a continuation line as
           # "uncovered". Nothing here is untested (the suite covers it all), so run them all.
-          "$RUNNER_TEMP/unclebob/mutator/mutator" --no-coverage garmin_export.py 2>&1 | tee mutator.txt
+          "$RUNNER_TEMP/unclebob/mutator/mutator" --no-coverage garmin_export.py send_blood_pressure.py 2>&1 | tee mutator.txt
           code=${PIPESTATUS[0]}
           { echo "### Mutation testing (mutator)"; echo '```'; cat mutator.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           read -r _ killed survived uncovered sites score < <(grep '^Total' mutator.txt | tail -1)

@@ -20,6 +20,8 @@ uv lock --upgrade-package garminconnect   # manual dependency bump
 
 Tests: `uv run python -m unittest` (stdlib only, fully offline — `tests/__init__.py` points `SWIM_OUTPUT_DIR` at a temp dir and `tests/stubs.py` replaces Garmin with `StubGarmin`; never use real `data/` in a test). No formatter; lint with `uv run ruff check .` (config in `pyproject.toml`; ruff and coverage are pinned in the `dev` dependency group), which also caps every function at McCabe complexity 9 (`C901`) — split a function rather than raising the cap. `status` is the only command that is safe to run freely: every other mode logs into the owner's real Garmin account (tokens in `~/.garminconnect`, override with `GARMINTOKENS`), is subject to Garmin's rate limits, and rewrites files in `data/`. `daily init` takes ~20–30 min and `raw init` ~2.5 h — don't start those unasked. If login fails, the owner re-authenticates interactively with `garmin-mcp-auth`.
 
+`send_blood_pressure.py` is the only script that writes to Garmin: without `--send` it logs in and previews, with `--send` it adds readings to the owner's real account — never run that unasked. It imports `garmin_export` for login and row parsing; `../omron-reader` runs it with `--json`, so its arguments, CSV columns, JSON keys and `status` words are an interface. It never retries a failed write, which could double a reading.
+
 `cycle_probe.py` is a one-off, read-only exploration script (dumps raw JSON to `data/_probe/`); it is not part of the export.
 
 ## Architecture
@@ -49,7 +51,7 @@ The builders are pure — `<domain>_build(a, splits)` returns `(child rows, summ
 
 ## CI
 
-`.github/workflows/quality.yml` runs on every pull request and push to `main`: ruff and the unittest suite, then Uncle Bob's gates on `garmin_export.py` — `crapper --threshold 9.99` (every function CRAP < 10) and `dryer --threshold 0.8` (no duplicate candidates) block; `mutator` reports survivors as a warning and in the job summary. The three tools are cloned at commit SHAs pinned in the workflow's `env`; bump them deliberately. Their launchers pip-install unpinned dependencies, so `.github/unclebob-constraints.txt` (passed as `PIP_CONSTRAINT`) caps any that break them — currently `tree-sitter-language-pack`, whose 2.0 removed the API crapper calls; drop a cap once the tool supports the new version. The actions in `uses:` are pinned to commit SHAs as well, with the release tag in a trailing comment (`@<sha> # v7.0.1`); Dependabot's weekly `github-actions` PR updates both — never go back to a bare tag.
+`.github/workflows/quality.yml` runs on every pull request and push to `main`: ruff and the unittest suite, then Uncle Bob's gates on `garmin_export.py` and `send_blood_pressure.py` — `crapper --threshold 9.99` (every function CRAP < 10) and `dryer --threshold 0.8` (no duplicate candidates) block; `mutator` reports survivors as a warning and in the job summary. The three tools are cloned at commit SHAs pinned in the workflow's `env`; bump them deliberately. Their launchers pip-install unpinned dependencies, so `.github/unclebob-constraints.txt` (passed as `PIP_CONSTRAINT`) caps any that break them — currently `tree-sitter-language-pack`, whose 2.0 removed the API crapper calls; drop a cap once the tool supports the new version. The actions in `uses:` are pinned to commit SHAs as well, with the release tag in a trailing comment (`@<sha> # v7.0.1`); Dependabot's weekly `github-actions` PR updates both — never go back to a bare tag.
 
 ## Dependencies
 

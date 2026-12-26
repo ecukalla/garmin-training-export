@@ -102,23 +102,32 @@ def show(readings, as_json):
         print(f"{r['date']} {r['time'][:5]}  {r['systolic']}/{r['diastolic']}  pulse {r['pulse']}  {r['status']}")
 
 
-def main(argv):
+def parse_args(argv):
+    """(file, send, as_json); exits with the usage text when something is off."""
     options = {a for a in argv if a.startswith("-")}
     files = [a for a in argv if not a.startswith("-")]
     if len(files) != 1 or options - {"--send", "--json"}:
         sys.exit(USAGE)
+    return files[0], "--send" in options, "--json" in options
+
+
+def load(p):
     try:
-        readings = read_readings(files[0], datetime.now())
+        readings = read_readings(p, datetime.now())
     except ValueError as e:
         sys.exit(f"Nothing sent: {e}")
-    if not readings:
-        sys.exit(f"Nothing sent: no readings in {files[0]}")
+    return readings or sys.exit(f"Nothing sent: no readings in {p}")
+
+
+def main(argv):
+    p, sending, as_json = parse_args(argv)
+    readings = load(p)
     g = ge.login()
     mark([r for r in readings if "status" not in r], in_garmin(g, readings), "in Garmin", "new")
     new = [r for r in readings if r["status"] == "new"]
-    if "--send" in options and new:
+    if sending and new:
         send(g, new)
-    show(readings, "--json" in options)
+    show(readings, as_json)
     if any(r["status"] in ("not sent", "unknown") for r in readings):
         sys.exit(1)
 

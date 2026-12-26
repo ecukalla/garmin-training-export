@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Nothing may be loaded or sent: the readings embedded below stay in this file. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Garmin morning dashboard</title>
+<style>
+:root{color-scheme:light;--page:#f6f6f4;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e6e6e3;--wash:#efefec;
+--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--track:#cce3fd}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#111;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#2e2e2e;--wash:#262626;
+--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--track:#0e3d7e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 system-ui,-apple-system,sans-serif}
+main,header{max-width:1180px;margin:0 auto;padding:0 24px}
+header{padding-top:32px;display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;justify-content:space-between}
+h1{font-size:26px;line-height:1.2;margin:0;font-weight:650}
+h2{font-size:19px;margin:44px 0 12px;font-weight:650}
+h3{font-size:15px;margin:0;font-weight:600}
+p{margin:0}.muted{color:var(--ink2)}.small{font-size:13px}
+nav{position:sticky;top:0;z-index:5;background:var(--page);border-bottom:1px solid var(--grid);margin-top:16px}
+nav div{max-width:1180px;margin:0 auto;padding:8px 24px;display:flex;gap:20px;overflow-x:auto}
+a{color:inherit;text-underline-offset:3px;text-decoration-color:var(--ink2)}
+nav a{text-decoration:none;color:var(--ink2);white-space:nowrap}nav a:hover{color:var(--ink)}
+section{scroll-margin-top:48px}
+.notice{background:var(--surface);border:1px solid var(--grid);border-radius:8px;padding:10px 14px;margin-top:16px}
+.today{display:grid;grid-template-columns:minmax(230px,1fr) 3fr;gap:16px}
+.card{background:var(--surface);border:1px solid var(--grid);border-radius:10px;padding:16px;min-width:0}
+.hero .v{font-size:64px;line-height:1.1;font-weight:650;margin:8px 0 0}
+.meter{height:8px;border-radius:4px;background:var(--track);margin:14px 0;overflow:hidden}.meter i{display:block;height:100%;background:var(--s1);border-radius:4px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px}
+.tile .v{font-size:26px;font-weight:650;line-height:1.3}.tile .u{font-size:14px;font-weight:400;color:var(--ink2);margin-left:4px}
+.tile svg{display:block;margin-top:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}
+dl{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:16px 0 0;padding-top:14px;border-top:1px solid var(--grid);font-size:14px}dt{color:var(--ink2)}dd{margin:0;text-align:right}
+@media (min-width:1080px){.paper.landmark{grid-column:span 2}}
+.papers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px}
+.paper{display:flex;flex-direction:column;gap:8px}.paper h3{line-height:1.4}.paper .yours{margin-top:auto;padding-top:10px;border-top:1px solid var(--grid)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+button,select,input{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--grid);border-radius:7px;padding:6px 12px}
+input[type=search]{width:240px}button{cursor:pointer}button:hover{background:var(--wash)}button[aria-pressed=true]{background:var(--ink);color:var(--page);border-color:var(--ink)}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+.legend{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13px;color:var(--ink2);margin-top:4px}.legend i{display:inline-block;margin-right:6px;vertical-align:middle}
+.chart{position:relative;margin-top:8px}.chart svg{display:block;width:100%;overflow:visible}
+.chart text{fill:var(--ink2);font-size:12px;font-variant-numeric:tabular-nums}
+.tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--grid);border-radius:7px;padding:7px 10px;font-size:13px;box-shadow:0 3px 12px #0002;white-space:nowrap;z-index:3}
+.tip i{display:inline-block;width:12px;height:2px;margin-right:6px;vertical-align:middle}
+details summary{cursor:pointer;color:var(--ink2);font-size:13px;margin-top:8px;width:fit-content}
+.scroll{overflow:auto;max-height:560px}.chart-table{max-height:240px}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 10px;border-bottom:1px solid var(--grid);text-align:right;white-space:nowrap}
+th{position:sticky;top:0;background:var(--surface);color:var(--ink2);font-weight:500}
+.t{text-align:left}td.t{max-width:340px;overflow:hidden;text-overflow:ellipsis}
+tr.open td{background:var(--wash)}td button{padding:2px 8px;font-size:13px}
+.lap{padding:4px 0 12px 16px}.lap .scroll{max-height:320px}
+footer{padding:40px 0 48px;color:var(--ink2);font-size:13px;max-width:70ch}
+@media (max-width:760px){.today{grid-template-columns:1fr}main,header,nav div{padding-left:16px;padding-right:16px}}
+</style>
+</head>
+<body>
+<header><h1 id="title"></h1><p class="muted small" id="synced"></p></header>
+<nav><div><a href="#today">Today</a><a href="#research">Research</a><a href="#trends">Trends</a><a href="#activities">Activities</a><a href="#records">Records</a><a href="#data">All data</a></div></nav>
+<main>
+<div id="notices"></div>
+<section id="today"><h2>Today</h2><div class="today"><div class="card hero" id="hero"></div><div class="tiles" id="tiles"></div></div></section>
+<section id="research"><h2>Research picks</h2><div class="papers" id="papers"></div><div id="earlier"></div></section>
+<section id="trends"><h2>Trends</h2><div class="filters" id="ranges" role="group" aria-label="Time range"></div><div class="grid" id="charts"></div></section>
+<section id="activities"><h2>Activities</h2><div class="card" id="acts"></div></section>
+<section id="records"><h2>Records and race predictions</h2><div class="grid" id="recs"></div></section>
+<section id="data"><h2>All data</h2><div class="card" id="explorer"></div></section>
+<footer><p>This page is a file on your computer and can't send your readings anywhere. Opening a paper's link visits that website, but passes none of your data.</p><p>For information only, not medical advice. Paper conclusions are the authors' own words, chosen by study type and citations, not checked for you.</p></footer>
+</main>
+<script type="application/json" id="payload">__DASHBOARD_DATA__</script>
+<script>
+"use strict";
+const D=JSON.parse(document.getElementById("payload").textContent), $=id=>document.getElementById(id);
+// Text always goes in through textContent, so nothing in the data can become markup.
+function el(tag,attrs={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(k==="on")for(const[n,f]of Object.entries(v))e.addEventListener(n,f);else if(v!=null)e.setAttribute(k,v)}e.append(...kids.filter(k=>k!=null));return e}
+function svg(tag,attrs={},text){const e=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,v);if(text!=null)e.textContent=text;return e}
+const objs=t=>{const{cols,rows}=D.tables[t];return rows.map(r=>Object.fromEntries(cols.map((c,i)=>[c,r[i]])))};
+const daily=objs("daily_metrics"),weights=objs("body_weight"),bp=objs("blood_pressure");
+const DAY=864e5,ts=s=>Date.parse(s+"T00:00:00Z"),iso=t=>new Date(t).toISOString().slice(0,10);
+const fmtD=(s,o={day:"numeric",month:"short"})=>new Date(ts(s)).toLocaleDateString("en-GB",{timeZone:"UTC",...o});
+const num=(v,d=0)=>v==null?"–":Number(v).toLocaleString("en-GB",{minimumFractionDigits:d,maximumFractionDigits:d});
+const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+const hm=h=>{const m=Math.round(h*60);return m<60?`${m}m`:`${Math.floor(m/60)}h ${String(m%60).padStart(2,"0")}m`};
+const today=D.built_at.slice(0,10);
+const words=s=>String(s).toLowerCase().replaceAll("_"," ").replace(/^./,c=>c.toUpperCase());
+
+/* ---- one value per day ---- */
+const byDay=(rows,f)=>{const m=new Map();for(const r of rows){const v=f(r);if(v!=null&&r.date){if(!m.has(r.date))m.set(r.date,[]);m.get(r.date).push(v)}}return m};
+const col=k=>new Map([...byDay(daily,r=>r[k])].map(([d,v])=>[d,v[0]]));
+const first=(rows,k)=>new Map([...byDay(rows,r=>r[k])].map(([d,v])=>[d,v[0]]));   // rows are in time order
+const avg=(rows,k)=>new Map([...byDay(rows,r=>r[k])].map(([d,v])=>[d,mean(v)]));
+const M={sleep:col("sleep_hours"),score:col("sleep_score"),hrv:col("hrv_last_night"),hrvw:col("hrv_weekly_avg"),rhr:col("resting_hr"),ready:col("training_readiness_score"),
+ bbh:col("body_battery_high"),bbl:col("body_battery_low"),stress:col("stress_avg"),steps:col("steps"),vo2:col("vo2max"),weight:first(weights,"weight_kg"),fat:first(weights,"body_fat_pct"),
+ sys:avg(bp,"systolic"),dia:avg(bp,"diastolic")};
+for(const k of["deep","light","rem","awake"])M[k]=new Map([...col(k+"_min")].map(([d,v])=>[d,v/60]));
+const SPORTS=[["swim","Swim","--s1"],["cycle","Ride","--s2"],["run","Run","--s3"],["walk","Walk or hike","--s4"]];
+const acts=SPORTS.flatMap(([k,label])=>objs(k+"_summary").map(r=>({...r,sport:k,label,hours:(k==="swim"?r.total_duration_s:r.duration_s)/3600,km:k==="swim"?r.total_distance_m/1000:r.distance_km}))).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0);
+
+/* ---- today ---- */
+function latest(m,before){let best=null;for(const d of m.keys())if((!before||d<before)&&(!best||d>best))best=d;return best}
+function monthAvg(m,d){const t=ts(d),v=[];for(let i=1;i<=30;i++){const x=m.get(iso(t-i*DAY));if(x!=null)v.push(x)}return v.length>=3?mean(v):null}
+const whenText=d=>d===today?"today":d===iso(ts(today)-DAY)?"yesterday":fmtD(d,{day:"numeric",month:"short",...(d.slice(0,4)===today.slice(0,4)?{}:{year:"numeric"})});
+function versus(v,a,f){if(a==null)return "No recent average yet";const x=f(Math.abs(v-a));return x===f(0)?"Same as your 30-day average":`${x} ${v>a?"above":"below"} your 30-day average`}
+function spark(m,d){const s=svg("svg",{width:"100%",height:28,viewBox:"0 0 140 28",preserveAspectRatio:"none","aria-hidden":"true"}),p=[];for(let i=13;i>=0;i--){const v=m.get(iso(ts(d)-i*DAY));if(v!=null)p.push([(13-i)*140/13,v])}
+ if(p.length>1){const lo=Math.min(...p.map(x=>x[1])),hi=Math.max(...p.map(x=>x[1])),y=v=>hi===lo?14:25-(v-lo)/(hi-lo)*22;s.append(svg("polyline",{points:p.map(([x,v])=>`${x},${y(v)}`).join(" "),fill:"none",stroke:"var(--ink2)","stroke-width":1.5,"vector-effect":"non-scaling-stroke","stroke-linejoin":"round"}))}return s}
+function tile(label,m,f,unit,before){const d=latest(m,before);if(!d)return null;const v=m.get(d);
+ return el("div",{class:"card tile"},el("p",{class:"small muted"},`${label}, ${whenText(d)}`),el("p",{class:"v"},f(v),unit?el("span",{class:"u"},unit):null),el("p",{class:"small muted"},versus(v,monthAvg(m,d),x=>f(x)+(unit?" "+unit:""))),spark(m,d))}
+function renderToday(){
+ $("title").textContent=fmtD(today,{weekday:"long",day:"numeric",month:"long"});
+ $("synced").textContent=D.synced_at?`Garmin synced ${whenText(D.synced_at.slice(0,10))} at ${D.synced_at.slice(11,16)}`:"Garmin has not been synced yet";
+ for(const n of D.notices)$("notices").append(el("p",{class:"notice",role:"status"},n));
+ const d=latest(M.ready),h=$("hero");
+ if(d){const v=M.ready.get(d),lvl=daily.find(r=>r.date===d).training_readiness_level;
+  h.append(el("h3",{},"Training readiness"),el("p",{class:"v"},num(v)),el("p",{class:"muted"},`${lvl?words(lvl)+", ":""}${whenText(d)}`));const i=el("i");i.style.width=v+"%";h.append(el("div",{class:"meter"},i),el("p",{class:"small muted"},versus(v,monthAvg(M.ready,d),num)))}
+ else h.append(el("p",{class:"muted"},"No training readiness yet"));
+ const lastOf=k=>{for(let i=daily.length-1;i>=0;i--)if(daily[i][k]!=null)return daily[i][k];return null},facts=[["HRV status",lastOf("hrv_status"),words],["VO2max",lastOf("vo2max"),v=>num(v,1)],["Fitness age",lastOf("fitness_age"),num],["Endurance score",lastOf("endurance_score"),num]].filter(f=>f[1]!=null);
+ if(facts.length)h.append(el("dl",{},...facts.flatMap(([k,v,f])=>[el("dt",{},k),el("dd",{},f(v))])));
+ const n1=v=>num(v,1),dBp=latest(M.sys),rows=bp.filter(r=>r.date===dBp),last=rows.at(-1);
+ const bpTile=last&&el("div",{class:"card tile"},el("p",{class:"small muted"},`Blood pressure, ${whenText(dBp)}`),el("p",{class:"v"},`${num(M.sys.get(dBp))}/${num(M.dia.get(dBp))}`,el("span",{class:"u"},"mmHg")),el("p",{class:"small muted"},rows.length>1?`Average of ${rows.length} readings`:`Garmin label: ${words(last.category)}`),spark(M.sys,dBp));
+ $("tiles").append(...[tile("Sleep",M.sleep,hm),tile("Sleep score",M.score,num),tile("Overnight HRV",M.hrv,num,"ms"),tile("Resting heart rate",M.rhr,num,"bpm"),tile("Body Battery peak",M.bbh,num),tile("Weight",M.weight,n1,"kg"),bpTile,tile("Steps",M.steps,num,"",today)].filter(Boolean))}
+
+/* ---- research ---- */
+const YOURS={sleep:["Your sleep",M.sleep,hm],hrv:["Your overnight HRV",M.hrv,v=>num(v)+" ms"],blood_pressure:["Your systolic pressure",M.sys,v=>num(v)+" mmHg"],fitness:["Your VO2max",M.vo2,v=>num(v,1)],steps:["Your daily steps",M.steps,v=>num(v)],weight:["Your weight",M.weight,v=>num(v,1)+" kg"],recovery:["Your daily stress score",M.stress,v=>num(v)],endurance:null};
+function yours(topic){if(topic==="endurance"){const from=iso(ts(today)-28*DAY),h=acts.filter(a=>a.date>from).reduce((s,a)=>s+a.hours,0);return `Your training: ${num(h/4,1)} hours a week over the last 4 weeks`}
+ const y=YOURS[topic];if(!y)return null;const v=[];for(let i=0;i<30;i++){const x=y[1].get(iso(ts(today)-i*DAY));if(x!=null)v.push(x)}return v.length?`${y[0]}: ${y[2](mean(v))} on average over 30 days`:null}
+const link=p=>/^https:\/\/(doi\.org|europepmc\.org)\//.test(p.url)?el("a",{href:p.url,target:"_blank",rel:"noopener noreferrer"},p.title):p.title;
+const cite=p=>`${p.journal}, ${fmtD(p.published,{month:"short",year:"numeric"})}`;
+function paperCard(p){const y=yours(p.topic);return el("article",{class:"card paper"+(p.landmark?" landmark":"")},el("p",{class:"small muted"},`${p.topic_label}: ${p.landmark?"landmark ":""}${p.landmark?p.type.toLowerCase():p.type}`),el("h3",{},link(p)),el("p",{class:"small muted"},`${cite(p)}. Cited ${num(p.citations)} ${p.citations===1?"time":"times"}${p.open_access?", free to read":""}`),el("p",{},p.conclusion),y?el("p",{class:"small yours"},y):null)}
+function renderPapers(){const[now,...old]=D.paper_days;
+ if(!now){$("papers").append(el("p",{class:"muted"},"No papers yet. Run uv run morning.py to fetch today's picks."));return}
+ if(now.date!==today)$("papers").before(el("p",{class:"muted small"},`From ${whenText(now.date)}`));
+ $("papers").append(...now.papers.map(paperCard));
+ if(old.length)$("earlier").append(el("details",{},el("summary",{},"Earlier picks"),el("div",{class:"scroll"},table(["Shown","Topic","Paper","Journal"],old.flatMap(d=>d.papers.map(p=>[fmtD(d.date),p.topic_label,link(p),cite(p)])),[0,1,2,3]))))}
+
+/* ---- tables ---- */
+function table(head,rows,left=[0]){const L=new Set(left);return el("table",{},el("thead",{},el("tr",{},...head.map((h,i)=>el("th",{class:L.has(i)?"t":null,scope:"col"},h)))),el("tbody",{},...rows.map(r=>el("tr",{},...r.map((c,i)=>el("td",{class:L.has(i)?"t":null,title:typeof c==="string"&&c.length>40?c:null},c??""))))))}
+const show=v=>typeof v==="number"&&!Number.isInteger(v)?String(+v.toFixed(2)):v==null?"":String(v);
+
+/* ---- charts ---- */
+let range=90;
+const RANGES=[[30,"30 days"],[90,"90 days"],[365,"1 year"],[0,"All"]];
+const weekOf=d=>{const t=ts(d);return iso(t-((new Date(t).getUTCDay()+6)%7)*DAY)};
+const step=()=>range===0?"month":range>120?"week":"day";
+const keyOf=(d,s)=>s==="day"?d:s==="week"?weekOf(d):d.slice(0,7)+"-01";
+const start=()=>range?iso(ts(today)-(range-1)*DAY):[...daily.slice(0,1),...weights.slice(0,1),...acts.slice(-1)].map(r=>r.date).sort()[0]??today;
+function axis(s,from){const out=[];let d=keyOf(from,s);while(d<=today){out.push(d);if(s==="month"){const t=new Date(ts(d));t.setUTCMonth(t.getUTCMonth()+1);d=iso(t)}else d=iso(ts(d)+(s==="week"?7:1)*DAY)}return out}
+function buckets(m,s,from){const b=new Map();for(const[d,v]of m)if(d>=from&&d<=today){const k=keyOf(d,s);if(!b.has(k))b.set(k,[]);b.get(k).push(v)}return b}
+function ticks(lo,hi,n=4){const raw=(hi-lo)/n||1,p=10**Math.floor(Math.log10(raw)),st=[1,2,2.5,5,10].map(x=>x*p).find(x=>x>=raw),a=Math.floor(lo/st)*st,out=[];for(let v=a;v<hi+st*.999;v+=st)out.push(+v.toFixed(6));return out}
+const CHARTS=[
+ {t:"Sleep by stage",u:"hours",bar:1,f:hm,s:[["Deep",M.deep,"--s1"],["REM",M.rem,"--s2"],["Light",M.light,"--s3"],["Awake",M.awake,"--s4"]]},
+ {t:"Sleep score",u:"out of 100",f:num,s:[["Score",M.score,"--s1"]]},
+ {t:"Heart rate variability",u:"ms",f:num,s:[["Last night",M.hrv,"--s1"],["7-day average",M.hrvw,"--s2"]]},
+ {t:"Resting heart rate",u:"bpm",f:num,s:[["Resting heart rate",M.rhr,"--s1"]]},
+ {t:"Blood pressure",u:"mmHg, average per day measured",f:num,sparse:1,s:[["Systolic",M.sys,"--s1"],["Diastolic",M.dia,"--s2"]]},
+ {t:"Weight",u:"kg, first weigh-in of the day",f:v=>num(v,1),sparse:1,s:[["Weight",M.weight,"--s1"]]},
+ {t:"Body fat",u:"%",f:v=>num(v,1),sparse:1,s:[["Body fat",M.fat,"--s1"]]},
+ {t:"Steps",u:"per day",bar:1,f:num,s:[["Steps",M.steps,"--s1"]]},
+ {t:"Training time",u:"hours",bar:1,sum:1,f:hm,s:SPORTS.map(([k,l,c])=>[l,new Map([...byDay(acts.filter(a=>a.sport===k),a=>a.hours)].map(([d,v])=>[d,v.reduce((x,y)=>x+y,0)])),c])},
+ {t:"Training readiness",u:"out of 100",f:num,s:[["Readiness",M.ready,"--s1"]]},
+ {t:"Body Battery",u:"daily high and low",f:num,s:[["High",M.bbh,"--s1"],["Low",M.bbl,"--s2"]]},
+ {t:"Stress",u:"daily average",f:num,s:[["Stress",M.stress,"--s1"]]},
+ {t:"VO2max",u:"ml/kg/min",f:v=>num(v,1),s:[["VO2max",M.vo2,"--s1"]]}];
+function series(c){const s=c.sum&&step()==="day"?"week":step(),from=start(),x=axis(s,from);
+ return{s,x,rows:c.s.map(([name,m,color])=>{const b=buckets(m,s,from);return{name,color,v:x.map(k=>b.has(k)?(c.sum?b.get(k).reduce((p,q)=>p+q,0):mean(b.get(k))):null)}})}}
+const label=(d,s,full)=>s==="month"?fmtD(d,{month:full?"long":"short",year:"numeric"}):s==="week"&&full?"Week of "+fmtD(d,{day:"numeric",month:"short",year:"numeric"}):fmtD(d,full?{weekday:"short",day:"numeric",month:"short",year:"numeric"}:range===365?{month:"short",year:"2-digit"}:undefined);
+function chart(c){const{s,x,rows}=series(c),card=el("figure",{class:"card",style:null});card.style.margin=0;
+ const per=c.sum?{week:"per week",month:"per month"}[s]:{day:"",week:"weekly average",month:"monthly average"}[s];
+ card.append(el("h3",{},c.t),el("p",{class:"small muted"},[c.u,per].filter(Boolean).join(", ")));
+ if(!rows.some(r=>r.v.some(v=>v!=null))){card.append(el("p",{class:"muted"},"Nothing recorded in this period. Try a longer range."));return card}
+ if(rows.length>1)card.append(el("div",{class:"legend"},...rows.map(r=>{const i=el("i");i.style.cssText=`background:var(${r.color});width:${c.bar?10:14}px;height:${c.bar?10:2}px;border-radius:${c.bar?2:0}px`;return el("span",{},i,r.name)})));
+ const box=el("div",{class:"chart"});card.append(box);
+ card.append(el("details",{},el("summary",{},"Show as table"),el("div",{class:"scroll chart-table"},table(["Date",...rows.map(r=>r.name)],x.map((d,i)=>[label(d,s,true),...rows.map(r=>r.v[i]==null?"–":c.f(r.v[i]))]).filter(r=>r.slice(1).some(v=>v!=="–")).reverse()))));
+ card.draw=()=>draw(box,c,s,x,rows);return card}
+function draw(box,c,s,x,rows){box.replaceChildren();const W=box.clientWidth||460,H=210,L=44,R=12,T=10,B=26,pw=W-L-R,ph=H-T-B,all=rows.flatMap(r=>r.v).filter(v=>v!=null);
+ const tot=x.map((_,i)=>rows.reduce((a,r)=>a+(r.v[i]??0),0)),tk=c.bar?ticks(0,Math.max(...tot)||1):ticks(Math.min(...all),Math.max(...all)),lo=tk[0],hi=tk.at(-1),bw=pw/x.length;
+ const X=i=>L+bw*(i+.5),Y=v=>T+ph-(v-lo)/(hi-lo)*ph;
+ const g=svg("svg",{height:H,viewBox:`0 0 ${W} ${H}`,role:"img",tabindex:0,"aria-label":`${c.t}, ${label(x[0],s,true)} to ${label(x.at(-1),s,true)}. Use the arrow keys to read values.`});
+ const dec=Math.max(...tk.map(v=>(String(v).split(".")[1]??"").length));
+ for(const v of tk)g.append(svg("line",{x1:L,x2:W-R,y1:Y(v),y2:Y(v),stroke:"var(--grid)"}),svg("text",{x:L-8,y:Y(v)+4,"text-anchor":"end"},hi>=10000?num(v/1000,v%1000?1:0)+"K":num(v,dec)));
+ const n=Math.max(2,Math.min(6,Math.floor(pw/80))),every=Math.max(1,Math.ceil(x.length/n));for(let i=0;i<x.length;i+=every)g.append(svg("text",{x:X(i),y:H-6,"text-anchor":"middle"},label(x[i],s)));
+ if(c.bar)x.forEach((_,i)=>{let base=0;const w=Math.min(24,Math.max(1,bw-Math.min(2,bw*.25))),live=rows.filter(r=>r.v[i]);live.forEach((r,j)=>{const y0=Y(base),y1=Y(base+=r.v[i]),top=j===live.length-1,gap=j&&y0-y1>3?2:0,h=Math.max(.5,y0-y1-gap),q=top?Math.min(4,w/2,h):0,l=X(i)-w/2;
+   g.append(svg("path",{d:`M${l},${y0-gap}V${y1+q}Q${l},${y1} ${l+q},${y1}H${l+w-q}Q${l+w},${y1} ${l+w},${y1+q}V${y0-gap}Z`,fill:`var(${r.color})`}))})});
+ else for(const r of rows){let d="",pen=false,lastI=-1;r.v.forEach((v,i)=>{if(v==null){if(!c.sparse)pen=false;return}d+=`${pen?"L":"M"}${X(i)},${Y(v)}`;if(!pen&&r.v[i+1]==null)d+="h.01";pen=true;lastI=i});
+   g.append(svg("path",{d,fill:"none",stroke:`var(${r.color})`,"stroke-width":2,"stroke-linejoin":"round","stroke-linecap":"round"}));
+   if(lastI>=0){g.append(svg("circle",{cx:X(lastI),cy:Y(r.v[lastI]),r:4,fill:`var(${r.color})`,stroke:"var(--surface)","stroke-width":2}))}}
+ const hair=svg("line",{y1:T,y2:T+ph,stroke:"var(--ink2)",visibility:"hidden"}),dots=c.bar?[]:rows.map(r=>svg("circle",{r:4,fill:`var(${r.color})`,stroke:"var(--surface)","stroke-width":2,visibility:"hidden"}));g.append(hair,...dots);
+ const tip=el("div",{class:"tip",hidden:""});let at=-1;const has=i=>rows.some(r=>r.v[i]!=null);
+ const hide=()=>{tip.hidden=true;hair.setAttribute("visibility","hidden");dots.forEach(d=>d.setAttribute("visibility","hidden"));at=-1};
+ function pointTo(i){at=i;hair.setAttribute("x1",X(i));hair.setAttribute("x2",X(i));hair.setAttribute("visibility","visible");
+  dots.forEach((d,j)=>{const v=rows[j].v[i];d.setAttribute("visibility",v==null?"hidden":"visible");if(v!=null){d.setAttribute("cx",X(i));d.setAttribute("cy",Y(v))}});
+  tip.replaceChildren(el("div",{class:"muted"},label(x[i],s,true)),...rows.filter(r=>r.v[i]!=null).map(r=>{const k=el("i");k.style.background=`var(${r.color})`;return el("div",{},k,el("strong",{},c.f(r.v[i]))," ",el("span",{class:"muted"},r.name))}),...(c.bar&&rows.length>1?[el("div",{},el("strong",{},c.f(tot[i]))," ",el("span",{class:"muted"},"Total"))]:[]));
+  tip.hidden=false;tip.style.top="0px";const w=tip.offsetWidth;tip.style.left=Math.max(0,Math.min(W-w,X(i)>W/2?X(i)-w-12:X(i)+12))+"px"}
+ g.addEventListener("pointermove",e=>{const r=g.getBoundingClientRect();let i=Math.max(0,Math.min(x.length-1,Math.floor((e.clientX-r.left-L)/bw)));if(!has(i)){let near=-1;x.forEach((_,j)=>{if(has(j)&&(near<0||Math.abs(j-i)<Math.abs(near-i)))near=j});i=near}pointTo(i)});
+ g.addEventListener("pointerleave",hide);g.addEventListener("blur",hide);
+ g.addEventListener("keydown",e=>{const dir={ArrowLeft:-1,ArrowRight:1}[e.key];if(!dir)return;e.preventDefault();let i=at<0?(dir>0?-1:x.length):at;do i+=dir;while(i>=0&&i<x.length&&!has(i));if(i>=0&&i<x.length)pointTo(i)});
+ box.append(g,tip)}
+let cards=[];
+function renderCharts(){cards=CHARTS.map(chart);$("charts").replaceChildren(...cards);cards.forEach(c=>c.draw?.())}
+function renderRanges(){$("ranges").replaceChildren(...RANGES.map(([d,l])=>el("button",{"aria-pressed":String(range===d),on:{click:()=>{range=d;renderRanges();renderCharts()}}},l)))}
+
+/* ---- paged tables ---- */
+function pager(size,draw){let page=0;const back=el("button",{on:{click:()=>go(page-1)}},"Previous"),next=el("button",{on:{click:()=>go(page+1)}},"Next"),note=el("span",{class:"small muted"});let total=0;
+ function go(p){page=p;draw(page*size,(page+1)*size);back.disabled=page===0;next.disabled=(page+1)*size>=total;note.textContent=total?`${num(page*size+1)} to ${num(Math.min(total,(page+1)*size))} of ${num(total)}`:"Nothing matches"}
+ const bar=el("div",{class:"filters"},back,next,note);bar.style.margin="12px 0 0";return{bar,reset:n=>{total=n;go(0)}}}
+const PARTS={swim:["swim_lengths",["set_index","length_in_set","distance_m","duration_s","pace_per_100m_s","stroke","swolf","avg_hr","rest_before_set_s"]],cycle:["cycle_laps",["lap_index","distance_m","duration_s","avg_speed_kmh","avg_hr","max_hr","avg_power_w","avg_cadence_rpm","elevation_gain_m"]],run:["run_laps",["lap_index","distance_m","duration_s","pace_per_km","avg_hr","max_hr","avg_cadence_spm","avg_power_w","elevation_gain_m"]],walk:["walk_laps",["lap_index","distance_m","duration_s","pace_per_km","avg_hr","max_hr","avg_cadence_spm","elevation_gain_m"]]};
+function lapsOf(a){const[t,want]=PARTS[a.sport],{cols,rows}=D.tables[t],id=cols.indexOf("activity_id"),ix=want.map(c=>cols.indexOf(c));const mine=rows.filter(r=>r[id]===a.activity_id);
+ return mine.length?el("div",{class:"scroll"},table(want.map(words),mine.map(r=>ix.map(i=>show(r[i]))))):el("p",{class:"muted"},"No laps were recorded for this activity.")}
+function renderActs(){let list=acts;const body=el("div",{class:"scroll"});
+ const pick=el("select",{"aria-label":"Sport",on:{change:filter}},el("option",{value:""},"All sports"),...SPORTS.map(([k,l])=>el("option",{value:k},l))),find=el("input",{type:"search",placeholder:"Search by name or date","aria-label":"Search activities",on:{input:filter}});
+ const pg=pager(15,(a,b)=>{const t=table(["Date","Sport","Name","Distance (km)","Time","Average HR","Calories",""],[]),tb=t.tBodies[0];
+  for(const r of list.slice(a,b)){const row=el("tr"),btn=el("button",{"aria-expanded":"false",on:{click:()=>{if(row.nextSibling?.dataset?.laps){row.nextSibling.remove();row.className="";btn.setAttribute("aria-expanded","false")}else{const n=el("tr",{"data-laps":1},el("td",{colspan:8,class:"lap"},lapsOf(r)));n.firstChild.style.textAlign="left";n.firstChild.style.whiteSpace="normal";row.after(n);row.className="open";btn.setAttribute("aria-expanded","true")}}}},r.sport==="swim"?"Lengths":"Laps");
+   [fmtD(r.date,{day:"numeric",month:"short",year:"numeric"}),r.label,r.activity_name??"",num(r.km,2),hm(r.hours),num(r.avg_hr),num(r.calories),btn].forEach((c,i)=>row.append(el("td",{class:i<3?"t":null},c)));tb.append(row)}
+  t.querySelectorAll("th").forEach((h,i)=>h.className=i<3?"t":"");body.replaceChildren(t)});
+ function filter(){const q=find.value.trim().toLowerCase();list=acts.filter(a=>(!pick.value||a.sport===pick.value)&&(!q||`${a.activity_name} ${a.date} ${fmtD(a.date,{day:"numeric",month:"long",year:"numeric"})}`.toLowerCase().includes(q)));pg.reset(list.length)}
+ $("acts").append(el("div",{class:"filters"},pick,find),body,pg.bar);filter()}
+function renderRecs(){const race=objs("race_predictions"),pr=objs("personal_records").filter(r=>r.value_pretty!=null);
+ $("recs").append(el("div",{class:"card"},el("h3",{},"Race predictions"),table(["Distance","Predicted time"],race.map(r=>[r.distance,r.time_pretty]))),el("div",{class:"card"},el("h3",{},"Personal records"),table(["Record","Best","Date"],pr.map(r=>[r.label,`${r.value_pretty}${["km"].includes(r.units)?" km":""}`,r.record_date?fmtD(r.record_date,{day:"numeric",month:"short",year:"numeric"}):""]))))}
+function renderExplorer(){const body=el("div",{class:"scroll"});let rows=[],cols=[];
+ const pick=el("select",{"aria-label":"Table",on:{change:load}},...Object.keys(D.tables).map(t=>el("option",{value:t},words(t)))),find=el("input",{type:"search",placeholder:"Search this table","aria-label":"Search this table",on:{input:load}});
+ const pg=pager(50,(a,b)=>body.replaceChildren(table(cols.map(words),rows.slice(a,b).map(r=>r.map(show)),cols.map((_,i)=>i).filter(i=>typeof rows.find(r=>r[i]!=null)?.[i]==="string"))));
+ function load(){const t=D.tables[pick.value],q=find.value.trim().toLowerCase();cols=t.cols;rows=t.rows.toReversed();if(q)rows=rows.filter(r=>r.some(v=>v!=null&&String(v).toLowerCase().includes(q)));pg.reset(rows.length)}
+ $("explorer").append(el("div",{class:"filters"},pick,find),body,pg.bar);load()}
+renderToday();renderPapers();renderRanges();renderCharts();renderActs();renderRecs();renderExplorer();
+let w=innerWidth,timer;addEventListener("resize",()=>{clearTimeout(timer);timer=setTimeout(()=>{if(innerWidth!==w){w=innerWidth;cards.forEach(c=>c.draw?.())}},120)});
+</script>
+</body>
+</html>

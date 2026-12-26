@@ -28,7 +28,11 @@ separate CSVs — but all of them join on `date`.
 Everything the exporter fetches stays on your computer:
 
 - It only **reads** from Garmin Connect, over HTTPS, using your own login. It never uploads,
-  edits or deletes anything there, and it contacts no other service.
+  edits or deletes anything there, and the exporter contacts no other service.
+- The dashboard is a file, `data/dashboard.html`. Its security policy stops it from loading or
+  sending anything.
+- The dashboard's paper search asks Europe PMC, a public research index, for fixed health topics
+  that rotate by date. The search never includes, or depends on, your readings.
 - CSVs, state files and raw captures are written to `data/`, and login tokens to
   `~/.garminconnect`. Both are git-ignored, so only code is pushed to GitHub.
 - The tests and CI run offline on made-up values, never on real readings.
@@ -43,6 +47,9 @@ you share or open in an online tool or AI assistant.
 ```
 garmin-training-export/
 ├── garmin_export.py          the exporter
+├── morning.py                the daily routine: sync, find papers, rebuild and open the dashboard
+├── dashboard.py              builds data/dashboard.html from the CSVs (page: dashboard_template.html)
+├── papers.py                 picks the day's research papers from Europe PMC
 ├── cycle_probe.py            one-off probe of Garmin's structured-workout data (not part of the export)
 ├── pyproject.toml            dependencies (garminconnect) and Python version
 ├── uv.lock                   exact pinned versions of every library — kept current by Dependabot
@@ -62,6 +69,9 @@ garmin-training-export/
     ├── blood_pressure.csv      one row per blood pressure reading (systolic, diastolic, pulse…)
     ├── personal_records.csv    current personal records (snapshot)
     ├── race_predictions.csv    current predicted race times (snapshot)
+    ├── dashboard.html          the private dashboard (all the data above, in one page)
+    ├── papers.json             research picks: the last 30 days, and which papers were shown
+    ├── morning.log             output of the scheduled morning run
     ├── raw/<activity_id>.json.gz   raw API responses per activity (`raw` domain only)
     ├── raw_account.json.gz     account-level context: zones, FTP, devices, gear (`raw` only)
     └── *_state.json            per-domain manifests (what's pulled, last pull date, and
@@ -362,6 +372,27 @@ Recovery + fitness-trend metrics, keyed by `date` (joins to the swim CSVs).
 | `calendar_date` | Date Garmin computed the prediction for. |
 | `distance` | `5K`, `10K`, `Half Marathon`, `Marathon`. |
 | `time_seconds`, `time_pretty` | Predicted time. |
+
+## Morning dashboard
+
+```bash
+uv run morning.py                    # sync Garmin, find papers, rebuild and open the dashboard
+uv run morning.py schedule 09:30     # do that every day at 09:30 (macOS)
+uv run morning.py unschedule         # stop the daily run
+uv run dashboard.py open             # only rebuild and open the page, with no sync
+```
+
+The page shows today's figures against your 30-day averages, the day's research picks, trend
+charts (30 days, 90 days, 1 year, all), every activity with its laps, records, and a browser for
+every CSV. If the Mac is asleep at the scheduled time, the routine runs when it wakes; a run
+missed because the Mac was off is skipped. If the sync or the paper search fails, the page is
+still built and says so.
+
+**How papers are chosen.** Each day covers 4 of 10 topics in `papers.py` with one recent paper
+each, plus one landmark paper from the last 10 years. Only meta-analyses, systematic reviews and
+randomised trials in English qualify, ranked by study type and citations per month. A paper is
+never shown twice. The conclusion shown is the authors' own; nobody has checked it for you, and
+none of it is medical advice.
 
 ## `raw` domain (gzipped JSON, opt-in)
 

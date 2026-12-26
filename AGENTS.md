@@ -43,6 +43,14 @@ Because `update` carries old rows forward from the CSV, a new column is only fil
 
 The builders are pure — `<domain>_build(a, splits)` returns `(child rows, summary row)` and never calls Garmin — so any of them can be run offline against a cached `data/raw/<id>.json.gz` (`list_object` + `endpoints.splits`).
 
+## Dashboard
+
+`morning.py` runs the exporter as a subprocess, then `papers.refresh()`, then `dashboard.build()`; each step can fail without stopping the next and becomes a notice on the page. `dashboard.py` embeds every CSV as JSON into `dashboard_template.html` (plain JS, no libraries) and writes `data/dashboard.html`.
+
+Privacy rules to keep: the page's Content-Security-Policy is `default-src 'none'`, so never add a CDN, font, image or fetch; text enters the DOM only through `textContent`; `<` in the embedded JSON is escaped; paper queries are built only from `TOPICS` and the date, never from readings. Never publish or commit the built page. To look at the design, build it from made-up CSVs with `SWIM_OUTPUT_DIR` pointing at a temp dir, not from real `data/`.
+
+`morning.py schedule HH:MM` installs the launchd job `local.garmin-dashboard` in `~/Library/LaunchAgents`; tests must stub `launchctl` and `PLIST`.
+
 ## Data and privacy
 
 `data/` (personal health data), `chat/`, `*.zip`, `*.bak` and Garmin token files (`garmin_tokens.json`, the old `oauth1_token.json` / `oauth2_token.json`, any `.garminconnect/`) are git-ignored and must never be committed. Output goes to `data/` next to the script regardless of the working directory; `SWIM_OUTPUT_DIR` overrides it for **all** domains despite its name, and importing `garmin_export` creates that directory as a side effect.

@@ -11,8 +11,9 @@ Domains and their outputs:
   run    -> data/run_summary.csv, data/run_laps.csv               (one row per run / per lap)
   walk   -> data/walk_summary.csv, data/walk_laps.csv             (one row per walk/hike / per lap)
   daily  -> data/daily_metrics.csv                                (one row per calendar day)
-  body   -> data/body_weight.csv, data/personal_records.csv,      (weigh-ins over time;
-            data/race_predictions.csv                              PRs & races are snapshots)
+  body   -> data/body_weight.csv, data/blood_pressure.csv,        (weigh-ins & blood pressure
+            data/personal_records.csv, data/race_predictions.csv   over time; PRs & races are
+                                                                   snapshots)
   raw    -> data/raw/<activity_id>.json.gz                        (every endpoint, every
             data/raw_account.json.gz                               activity — opt-in, slow)
 
@@ -29,7 +30,7 @@ USAGE (from this directory; uv installs the versions pinned in uv.lock):
   uv run garmin_export.py run update       # runs only
   uv run garmin_export.py walk update      # walks and hikes only
   uv run garmin_export.py daily init       # full daily rebuild (slow, ~20-30 min)
-  uv run garmin_export.py body             # refresh weigh-ins + PRs + race predictions
+  uv run garmin_export.py body             # refresh weigh-ins + blood pressure + PRs + race predictions
   uv run garmin_export.py raw init         # cache every endpoint for every activity (~2.5 h)
   uv run garmin_export.py status           # report all domains, fetch nothing
 
@@ -962,10 +963,11 @@ def daily_fetch(g, days, rows):
 
 
 # ===========================================================================
-# BODY  — weigh-ins (time series) + PRs + race predictions (snapshots)
+# BODY  — weigh-ins + blood pressure (time series) + PRs + race predictions (snapshots)
 # ===========================================================================
 BODY_START = "2018-01-01"
 WEIGHT_CSV = path("body_weight.csv")
+BP_CSV     = path("blood_pressure.csv")
 PR_CSV     = path("personal_records.csv")
 RACE_CSV   = path("race_predictions.csv")
 BODY_STATE = path("body_export_state.json")
@@ -973,6 +975,8 @@ BODY_STATE = path("body_export_state.json")
 WEIGHT_COLS = ["date", "time", "weight_kg", "bmi", "body_fat_pct", "body_water_pct",
                "muscle_mass_kg", "bone_mass_kg", "visceral_fat", "metabolic_age",
                "physique_rating", "source"]
+BP_COLS  = ["date", "time", "systolic", "diastolic", "pulse", "category", "category_us",
+            "notes", "source"]
 PR_COLS  = ["type_id", "label", "activity_type", "value_raw", "value_pretty",
             "units", "record_date"]
 RACE_COLS = ["pulled_date", "calendar_date", "distance", "time_seconds", "time_pretty"]
@@ -987,36 +991,50 @@ PR_LABELS = frozendict({
 })
 
 
-def body_pull_weight(g):
-    """Every weigh-in, a year per call. A year that fails to fetch keeps its rows from the
-    last run rather than vanishing from the CSV."""
+def body_pull_yearly(fetch, noun, csv_path, cols, keyed_rows):
+    """A time series, a year per call: `keyed_rows` turns one answer into (Garmin's ID, CSV row)
+    pairs. A year that fails to fetch keeps its rows from the last run rather than vanishing
+    from the CSV."""
     rows, failed = {}, []
     years = year_windows(BODY_START, date.today().isoformat())
-    prog = Progress("weigh-ins", len(years))
+    prog = Progress(noun, len(years))
     for lo, hi in years:
         try:
-            answer = g.get_weigh_ins(lo, hi) or {}
+            answer = fetch(lo, hi) or {}
         except Exception:
             failed.append((lo, hi))
             answer = {}
         time.sleep(0.2)
-        rows.update((m.get("samplePk"), weigh_in_row(m)) for m in _weigh_ins(answer))
+        rows.update(keyed_rows(answer))
         prog.step(f"{lo[:4]}: {len(rows)} so far")
-    prog.done(f"{len(rows)} weigh-ins")
-    kept = [r for r in read_csv_list(WEIGHT_CSV)
+    prog.done(f"{len(rows)} {noun}")
+    kept = [r for r in read_csv_list(csv_path)
             if any(lo <= r["date"] <= hi for lo, hi in failed)]
     if failed:
-        log(f"body: weigh-ins for {', '.join(lo[:4] for lo, _ in failed)} failed to fetch — "
+        log(f"body: {noun} for {', '.join(lo[:4] for lo, _ in failed)} failed to fetch — "
             f"kept their {len(kept)} rows from the last run", icon="!")
     ordered = sorted(list(rows.values()) + kept, key=lambda r: (r["date"], r.get("time", "")))
-    write_csv(WEIGHT_CSV, WEIGHT_COLS, ordered)
+    write_csv(csv_path, cols, ordered)
     return len(ordered)
 
 
-def _weigh_ins(answer):
-    """Every weigh-in in one get_weigh_ins answer, in the order Garmin sent them."""
-    return [m for day in answer.get("dailyWeightSummaries", []) or []
-            for m in day.get("allWeightMetrics", []) or []]
+def body_pull_weight(g):
+    return body_pull_yearly(
+        g.get_weigh_ins, "weigh-ins", WEIGHT_CSV, WEIGHT_COLS,
+        lambda answer: [(m.get("samplePk"), weigh_in_row(m))
+                        for m in _by_day(answer, "dailyWeightSummaries", "allWeightMetrics")])
+
+
+def body_pull_bp(g):
+    return body_pull_yearly(
+        g.get_blood_pressure, "blood pressure readings", BP_CSV, BP_COLS,
+        lambda answer: [(m.get("version"), bp_row(m))
+                        for m in _by_day(answer, "measurementSummaries", "measurements")])
+
+
+def _by_day(answer, days, items):
+    """Every entry of a day-by-day answer, in the order Garmin sent them."""
+    return [m for day in answer.get(days) or [] for m in day.get(items) or []]
 
 
 def _kg(grams):
@@ -1037,6 +1055,16 @@ def weigh_in_row(m):
             "muscle_mass_kg": _kg(m.get("muscleMass")), "bone_mass_kg": _kg(m.get("boneMass")),
             "visceral_fat": m.get("visceralFat", ""), "metabolic_age": m.get("metabolicAge", ""),
             "physique_rating": m.get("physiqueRating", ""), "source": m.get("sourceType", "")}
+
+
+def bp_row(m):
+    """One blood pressure reading's CSV row. The timestamp is local ISO time."""
+    when = m.get("measurementTimestampLocal") or ""
+    return {"date": when[:10], "time": when[11:16],
+            "systolic": m.get("systolic", ""), "diastolic": m.get("diastolic", ""),
+            "pulse": m.get("pulse", ""), "category": m.get("categoryName", ""),
+            "category_us": m.get("category", ""), "notes": m.get("notes", ""),
+            "source": m.get("sourceType", "")}
 
 
 def body_pull_prs(g):
@@ -1098,18 +1126,22 @@ def body_pull_race(g):
 def body_run(g, mode):
     if mode == "status":
         print(f"  body  : {len(read_csv_list(WEIGHT_CSV))} weigh-ins, "
+              f"{len(read_csv_list(BP_CSV))} blood pressure readings, "
               f"{len(read_csv_list(PR_CSV))} PRs, {len(read_csv_list(RACE_CSV))} race predictions")
         return
-    log("body ▶ refreshing weigh-ins + PRs + race predictions", icon="▶")
+    log("body ▶ refreshing weigh-ins + blood pressure + PRs + race predictions", icon="▶")
     nw = body_pull_weight(g)
+    nbp = body_pull_bp(g)
     npr = body_pull_prs(g)
     log(f"body: {npr} personal records")
     nr = body_pull_race(g)
     log(f"body: {nr} race predictions")
     save_state(BODY_STATE, {"last_updated": date.today().isoformat(), "weigh_ins": nw,
+                            "blood_pressure_readings": nbp,
                             "personal_records": npr, "race_predictions": nr,
                             "generated_at": datetime.now().isoformat(timespec="seconds")})
-    log(f"body: {nw} weigh-ins, {npr} PRs, {nr} race predictions written", icon="✓")
+    log(f"body: {nw} weigh-ins, {nbp} blood pressure readings, {npr} PRs, "
+        f"{nr} race predictions written", icon="✓")
 
 
 # ===========================================================================

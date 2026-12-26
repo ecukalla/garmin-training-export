@@ -11,7 +11,7 @@ these **domains** behind a single login:
 | `run`   | Runs (road, trail, treadmill) + per-lap breakdown | per activity |
 | `walk`  | Walks and hikes + per-lap breakdown | per activity |
 | `daily` | Daily recovery + fitness-trend metrics | per day |
-| `body`  | Weigh-ins, personal records, race predictions | weigh-ins over time; PRs/races are snapshots |
+| `body`  | Weigh-ins, blood pressure, personal records, race predictions | weigh-ins and blood pressure over time; PRs/races are snapshots |
 | `raw`   | Every API endpoint for every activity, as gzipped JSON (opt-in, not part of `all`) | per activity |
 
 The data has three different shapes (per-activity, per-day, snapshot), so it stays in
@@ -20,6 +20,21 @@ separate CSVs — but all of them join on `date`.
 > **For any AI/agent reading this:** everything you need is below. The data is read-only
 > fitness data from Garmin Connect. The script is safe to re-run; it's idempotent and only
 > fetches what it hasn't seen before. All output goes into `./data`.
+
+---
+
+## Where your data goes
+
+Everything the exporter fetches stays on your computer:
+
+- It only **reads** from Garmin Connect, over HTTPS, using your own login. It never uploads,
+  edits or deletes anything there, and it contacts no other service.
+- CSVs, state files and raw captures are written to `data/`, and login tokens to
+  `~/.garminconnect`. Both are git-ignored, so only code is pushed to GitHub.
+- The tests and CI run offline on made-up values, never on real readings.
+
+Copies you make yourself are outside its control: a cloud-synced or backed-up folder, or a CSV
+you share or open in an online tool or AI assistant.
 
 ---
 
@@ -44,6 +59,7 @@ garmin-training-export/
     ├── walk_laps.csv           one row per walk/hike lap
     ├── daily_metrics.csv       one row per calendar day (sleep/HRV/Body Battery/readiness/VO2max…)
     ├── body_weight.csv         one row per weigh-in (weight, BMI, body fat…)
+    ├── blood_pressure.csv      one row per blood pressure reading (systolic, diastolic, pulse…)
     ├── personal_records.csv    current personal records (snapshot)
     ├── race_predictions.csv    current predicted race times (snapshot)
     ├── raw/<activity_id>.json.gz   raw API responses per activity (`raw` domain only)
@@ -72,7 +88,7 @@ uv run garmin_export.py                  # all domains, auto (init first run, el
 uv run garmin_export.py all update       # update everything in one login
 uv run garmin_export.py swim update      # one domain only (likewise cycle, run, walk)
 uv run garmin_export.py daily init       # full daily rebuild (slow — see below)
-uv run garmin_export.py body             # refresh weigh-ins + PRs + race predictions
+uv run garmin_export.py body             # refresh weigh-ins + blood pressure + PRs + race predictions
 uv run garmin_export.py raw init         # cache every endpoint for every activity (~2.5 h)
 uv run garmin_export.py raw update       # cache anything new since the last raw run
 uv run garmin_export.py status           # report all domains; fetches nothing
@@ -305,6 +321,23 @@ Recovery + fitness-trend metrics, keyed by `date` (joins to the swim CSVs).
 > Rows are in time order, so a day's first row is its earliest weigh-in. For weight trends,
 > use the first morning reading of each day, not the day's lowest: later readings move with
 > food, drink and exercise.
+
+## `blood_pressure.csv` columns (one row per reading)
+
+| Column | Meaning |
+|--------|---------|
+| `date` | Date of the reading. |
+| `time` | Local time of the reading (`HH:MM`). |
+| `systolic`, `diastolic` | Blood pressure (mmHg). |
+| `pulse` | Heart rate taken with the reading (bpm); blank if not entered. |
+| `category` | Garmin's label on its default scale (every country but the US): `NORMAL` (below 130/85), `HIGH_NORMAL`, `GRADE_1` (from 140/90), `GRADE_2` (from 160/100). |
+| `category_us` | The same reading on the US scale: `NORMAL` (below 120/80), `ELEVATED`, `STAGE_1_HIGH` (from 130/80), `STAGE_2_HIGH` (from 140/90), `HYPERTENSIVE_CRISIS`. |
+| `notes` | Your own note on the reading, exactly as typed in Garmin Connect. |
+| `source` | How it was recorded (`MANUAL` = typed in). |
+
+> The two scales use the word `NORMAL` for different limits, so don't mix the columns.
+> Rows are in time order and a day can have several readings: average a day's readings before
+> looking at trends. The categories are Garmin's labels, not a diagnosis.
 
 ## `personal_records.csv` columns (snapshot)
 

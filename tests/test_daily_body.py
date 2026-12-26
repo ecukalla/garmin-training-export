@@ -470,10 +470,26 @@ RACE = {"calendarDate": "2026-01-15", "time5K": 1500, "time10K": 3125,
         "timeHalfMarathon": 7000, "timeMarathon": None}
 
 
+def reading(version, when, **extra):
+    """One blood pressure measurement; `when` is Garmin's local ISO timestamp."""
+    return {"version": version, "systolic": 121, "diastolic": 79, "pulse": 60,
+            "multiMeasurement": False, "notes": "", "sourceType": "MANUAL",
+            "measurementTimestampLocal": when, "measurementTimestampGMT": "2000-01-01T00:00:00.0",
+            "category": "ELEVATED", "categoryName": "NORMAL", **extra}
+
+
+def readings(measurements):
+    """get_blood_pressure answer: the readings dated inside [lo, hi], one day summary each."""
+    def answer(lo, hi):
+        ms = [m for m in measurements if lo <= m["measurementTimestampLocal"][:10] <= hi]
+        return {"measurementSummaries": [{"measurements": [m]} for m in ms]}
+    return answer
+
+
 class BodyCase(Quiet):
     def setUp(self):
         super().setUp()
-        for p in (ge.WEIGHT_CSV, ge.PR_CSV, ge.RACE_CSV, ge.BODY_STATE):
+        for p in (ge.WEIGHT_CSV, ge.BP_CSV, ge.PR_CSV, ge.RACE_CSV, ge.BODY_STATE):
             if os.path.exists(p):
                 os.remove(p)
         self.addCleanup(setattr, ge, "BODY_START", ge.BODY_START)
@@ -484,11 +500,12 @@ class BodyCase(Quiet):
 
 
 class BodyRefresh(BodyCase):
-    def test_refresh_writes_weigh_ins_prs_and_race_predictions(self):
+    def test_refresh_writes_every_body_file(self):
         a, b = f"{LAST_YEAR}-06-01", f"{THIS_YEAR}-01-01"
         g = StubGarmin(get_weigh_ins=weigh_ins([
                            metric(2, b, weight=None, muscleMass=0, boneMass=None, bmi="n/a"),
                            metric(1, f"{a}T07:15:00", date=local_ms(f"{a} 07:15"))]),
+                       get_blood_pressure=readings([reading(1, f"{a}T07:20:31.0")]),
                        get_personal_record=PRS, get_race_predictions=RACE)
         ge.body_run(g, "refresh")
 
@@ -506,6 +523,8 @@ class BodyRefresh(BodyCase):
              "source": "INDEX_SCALE"},
         ])
         self.assertEqual(list(weights[0]), ge.WEIGHT_COLS)
+        self.assertEqual(called(g, "get_blood_pressure"), [LAST_WINDOW, THIS_WINDOW])
+        self.assertEqual([(r["date"], r["time"]) for r in rows(ge.BP_CSV)], [(a, "07:20")])
         self.assertEqual(rows(ge.PR_CSV), PR_ROWS)
         self.assertEqual(rows(ge.RACE_CSV), [
             {"pulled_date": TODAY.isoformat(), "calendar_date": "2026-01-15", "distance": "5K",
@@ -516,13 +535,16 @@ class BodyRefresh(BodyCase):
              "distance": "Half Marathon", "time_seconds": "7000", "time_pretty": "1:56:40"},
         ])
         state = self.state()
-        self.assertEqual({k: state[k] for k in ("last_updated", "weigh_ins", "personal_records",
+        self.assertEqual({k: state[k] for k in ("last_updated", "weigh_ins",
+                                                "blood_pressure_readings", "personal_records",
                                                 "race_predictions")},
                          {"last_updated": TODAY.isoformat(), "weigh_ins": 2,
+                          "blood_pressure_readings": 1,
                           "personal_records": 7, "race_predictions": 3})
         self.assertIn("generated_at", state)
         self.assertEqual(status_line(ge.body_run),
-                         "  body  : 2 weigh-ins, 7 PRs, 3 race predictions\n")
+                         "  body  : 2 weigh-ins, 1 blood pressure readings, 7 PRs, "
+                         "3 race predictions\n")
 
     def test_a_refresh_replaces_rows_the_new_pull_no_longer_has(self):
         ge.write_csv(ge.WEIGHT_CSV, ge.WEIGHT_COLS, [{"date": f"{THIS_YEAR}-01-01",
@@ -539,7 +561,8 @@ class BodyRefresh(BodyCase):
 
     def test_status_on_a_fresh_domain(self):
         self.assertEqual(status_line(ge.body_run),
-                         "  body  : 0 weigh-ins, 0 PRs, 0 race predictions\n")
+                         "  body  : 0 weigh-ins, 0 blood pressure readings, 0 PRs, "
+                         "0 race predictions\n")
         self.assertFalse(os.path.exists(ge.BODY_STATE))
 
 
@@ -657,6 +680,62 @@ class BodyPullWeight(BodyCase):
         self.assertEqual(ge.body_pull_weight(g), 0)
         with open(ge.WEIGHT_CSV) as f:
             self.assertEqual(f.read().strip(), ",".join(ge.WEIGHT_COLS))
+
+
+class BodyPullBloodPressure(BodyCase):
+    def test_a_reading_is_written_with_its_local_time_and_both_categories(self):
+        when = f"{THIS_YEAR}-01-01"
+        g = StubGarmin(get_blood_pressure=readings([
+            reading(1, f"{when}T08:05:59.123", notes="left arm, seated")]))
+        self.assertEqual(ge.body_pull_bp(g), 1)
+        self.assertEqual(rows(ge.BP_CSV), [
+            {"date": when, "time": "08:05", "systolic": "121", "diastolic": "79", "pulse": "60",
+             "category": "NORMAL", "category_us": "ELEVATED", "notes": "left arm, seated",
+             "source": "MANUAL"}])
+        self.assertEqual(list(rows(ge.BP_CSV)[0]), ge.BP_COLS)
+
+    def test_a_reading_without_a_pulse_leaves_it_blank(self):
+        g = StubGarmin(get_blood_pressure=readings([
+            reading(1, f"{THIS_YEAR}-01-01T08:00:00.0", pulse=None)]))
+        ge.body_pull_bp(g)
+        self.assertEqual(rows(ge.BP_CSV)[0]["pulse"], "")
+
+    def test_missing_fields_are_blank(self):
+        self.assertEqual(ge.bp_row({}), dict.fromkeys(ge.BP_COLS, ""))
+        self.assertEqual(ge.bp_row({"measurementTimestampLocal": None})["date"], "")
+
+    def test_several_readings_a_day_are_all_kept_in_time_order(self):
+        when = f"{THIS_YEAR}-01-01"
+        g = StubGarmin(get_blood_pressure={"measurementSummaries": [
+            {"measurements": [reading(2, f"{when}T20:00:00.0"), reading(1, f"{when}T07:30:00.0")]},
+            {"measurements": None}]})
+        # every year window gets the same answer here, so each reading is seen twice
+        self.assertEqual(ge.body_pull_bp(g), 2)
+        self.assertEqual([r["time"] for r in rows(ge.BP_CSV)], ["07:30", "20:00"])
+
+    def test_a_year_that_fails_keeps_its_rows_and_does_not_touch_the_weigh_ins(self):
+        kept, fresh = f"{LAST_YEAR}-06-01", f"{THIS_YEAR}-01-01"
+        ge.write_csv(ge.BP_CSV, ge.BP_COLS, [{"date": kept, "systolic": "118"}])
+
+        def flaky(lo, hi):
+            if lo == LAST_WINDOW[0]:
+                raise rate_limited()
+            return readings([reading(5, f"{fresh}T08:00:00.0")])(lo, hi)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            ge.body_run(StubGarmin(get_blood_pressure=flaky,
+                                   get_weigh_ins=weigh_ins([metric(1, fresh)])), "refresh")
+        self.assertEqual([(r["date"], r["systolic"]) for r in rows(ge.BP_CSV)],
+                         [(kept, "118"), (fresh, "121")])
+        self.assertEqual([r["date"] for r in rows(ge.WEIGHT_CSV)], [fresh])
+        self.assertEqual(self.state()["blood_pressure_readings"], 2)
+        self.assertIn(f"blood pressure readings for {LAST_YEAR} failed to fetch — "
+                      "kept their 1 rows", err.getvalue())
+
+    def test_no_readings_writes_a_header_only_file(self):
+        self.assertEqual(ge.body_pull_bp(StubGarmin(get_blood_pressure=None)), 0)
+        with open(ge.BP_CSV) as f:
+            self.assertEqual(f.read().strip(), ",".join(ge.BP_COLS))
 
 
 # ===========================================================================

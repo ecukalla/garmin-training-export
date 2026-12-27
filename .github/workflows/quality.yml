@@ -16,9 +16,9 @@ concurrency:
 env:
   # Uncle Bob's quality-gate tools (github.com/unclebob), pinned to reviewed commits so an
   # upstream change can't alter or run new code in these checks unnoticed. Bump on purpose.
-  CRAPPER_SHA: c757ec79a6c15dc815238bbd9c2f4601eb54d3cc
-  DRYER_SHA: 66ff6d21a42c04afcad89c78a80066176d1294b0
-  MUTATOR_SHA: 0136cf555797f1c9552388c40207eb2f13af9535
+  CRAPPER_SHA: fdd0c01387e4211c74b23c2cdd11c06d90883838
+  DRYER_SHA: ad371d460854b937039410d2c3889a4da94a753a
+  MUTATOR_SHA: 264dc965fa79b60942018143e7e323b517635a69
 
 jobs:
   test:

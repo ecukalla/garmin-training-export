@@ -119,7 +119,7 @@ keeps the previous run's rows instead of overwriting them.
 ## Sending blood pressure to Garmin
 
 `send_blood_pressure.py` adds readings from a CSV file with the columns `date`, `time`, `systolic`,
-`diastolic` and `pulse`. The omron-reader app uses it for its "Send to Garmin" button.
+`diastolic` and `pulse`. The Heartbeat app uses it for its "Send to Garmin" button.
 
 ```bash
 uv run send_blood_pressure.py readings.csv           # preview: what would be added; sends nothing
